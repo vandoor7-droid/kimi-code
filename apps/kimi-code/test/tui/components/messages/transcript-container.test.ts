@@ -1163,7 +1163,7 @@ describe('TranscriptGroupComponent', () => {
     ['WebSearch', {}, 'Search web'],
     ['FetchURL', {}, 'Fetch'],
     ['WaitFor', {}, 'Wait for any task'],
-    ['TaskOutput', {}, 'Read output'],
+    ['TaskOutput', {}, 'Read output any task'],
     ['Read', { path: '' }, 'Read'],
     ['Edit', { path: '' }, 'Edit'],
     ['Write', { path: '' }, 'Write'],
