@@ -7,6 +7,9 @@ import { type Entry, fromBuffer as yauzlFromBuffer } from 'yauzl';
 
 import { Error2, ErrorCodes } from '#/errors';
 
+const ARCHIVE_REDIRECT_LIMIT = 10;
+const ARCHIVE_REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
 export async function downloadZip(
   url: string,
   signal?: AbortSignal,
@@ -17,15 +20,49 @@ export async function downloadZip(
     controller.abort();
   }, 5 * 60 * 1000);
   try {
-    const resp = await fetchImpl(url, { signal: signal ?? controller.signal });
-    if (!resp.ok) {
-      throw new Error2(
-        ErrorCodes.PLUGIN_LOAD_FAILED,
-        `Failed to download zip: HTTP ${resp.status} ${resp.statusText}`,
-        { details: { url, status: resp.status } },
-      );
+    let currentUrl = url;
+    const visited = new Set<string>([currentUrl]);
+    for (let redirects = 0; ; redirects += 1) {
+      // Always follow redirects manually: never let fetch replay credentials implicitly.
+      const resp = await fetchImpl(currentUrl, { signal: signal ?? controller.signal, redirect: 'manual' });
+      if (ARCHIVE_REDIRECT_STATUSES.has(resp.status)) {
+        const location = resp.headers.get('location');
+        if (location === null) {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, `Failed to download zip: HTTP ${resp.status} ${resp.statusText}`, { details: { url: currentUrl, status: resp.status } });
+        }
+        let next: URL;
+        try {
+          next = new URL(location, currentUrl);
+        } catch (error) {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, 'Plugin archive redirect has an invalid location', { cause: error });
+        }
+        if (next.protocol !== 'https:' && next.protocol !== 'http:') {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, `Unsupported plugin archive redirect protocol: ${next.protocol}`);
+        }
+        if (new URL(currentUrl).protocol === 'https:' && next.protocol !== 'https:') {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, 'Plugin archive redirect must use HTTPS');
+        }
+        const nextUrl = next.toString();
+        if (visited.has(nextUrl)) {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, 'Plugin archive redirect loop detected');
+        }
+        if (redirects >= ARCHIVE_REDIRECT_LIMIT) {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, `Too many plugin archive redirects (limit ${ARCHIVE_REDIRECT_LIMIT})`);
+        }
+        await resp.body?.cancel().catch(() => undefined);
+        visited.add(nextUrl);
+        currentUrl = nextUrl;
+        continue;
+      }
+      if (!resp.ok) {
+        throw new Error2(
+          ErrorCodes.PLUGIN_LOAD_FAILED,
+          `Failed to download zip: HTTP ${resp.status} ${resp.statusText}`,
+          { details: { url: currentUrl, status: resp.status } },
+        );
+      }
+      return Buffer.from(await resp.arrayBuffer());
     }
-    return Buffer.from(await resp.arrayBuffer());
   } finally {
     clearTimeout(timeoutHandle);
   }
