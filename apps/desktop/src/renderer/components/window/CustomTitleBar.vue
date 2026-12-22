@@ -158,11 +158,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header class="custom-titlebar" :class="{ 'is-fullscreen': fullscreen }" aria-label="Kimi Code Solo">
+  <header class="custom-titlebar" :class="{ 'is-fullscreen': fullscreen }" aria-label="Kimi Code Light">
     <div class="custom-titlebar-safe">
       <div class="custom-titlebar-brand">
         <BrandLogo :size="24" variant="theme" :canary="canary.isCanaryBuild.value" />
-        <span>Kimi Code Solo</span>
+        <span>Kimi Code Light</span>
       </div>
       <IconButton
         class="custom-sidebar-toggle"

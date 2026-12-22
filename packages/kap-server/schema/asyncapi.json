@@ -1667,6 +1667,7 @@
                     "warnings": {
                       "$ref": "#/components/schemas/SessionEventConfigConfigWarnings"
                     },
+                    "web_search": {},
                     "yolo": {
                       "type": "boolean"
                     }

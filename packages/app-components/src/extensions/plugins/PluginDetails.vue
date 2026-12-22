@@ -211,6 +211,23 @@ watch([pluginId, () => props.row.installedPlugin?.version], () => {
           </button>
         </div>
         <p v-if="row.shortDescription" class="plugin-details__tagline">{{ row.shortDescription }}</p>
+        <p
+          v-if="row.sourceUpdate?.updateAvailable"
+          class="plugin-details__update"
+          role="status"
+        >
+          {{ t('settings.plugins.updateAvailableDetail', {
+            current: row.installedPlugin?.version ?? row.sourceUpdate.current?.value ?? '-',
+            latest: row.sourceUpdate.displayVersion,
+            ref: `${row.sourceUpdate.latest.kind}:${row.sourceUpdate.latest.value}`,
+          }) }}
+        </p>
+        <p v-else-if="row.sourceUpdate" class="plugin-details__update" role="status">
+          {{ t('settings.plugins.upToDate', {
+            version: row.sourceUpdate.displayVersion,
+            ref: `${row.sourceUpdate.latest.kind}:${row.sourceUpdate.latest.value}`,
+          }) }}
+        </p>
       </div>
       <PluginActions :row="row" @installed="emit('installed', $event)" />
     </div>
@@ -345,6 +362,15 @@ watch([pluginId, () => props.row.installedPlugin?.version], () => {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  overflow-wrap: anywhere;
+}
+
+.plugin-details__update {
+  max-width: 760px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
   line-height: var(--leading-relaxed);
   overflow-wrap: anywhere;
 }

@@ -19,6 +19,7 @@ import {
   type PluginMcpServerInfo,
   type PluginSkillInfo,
   type PluginSummary,
+  type PluginUpdateStatus,
   type Scope,
 } from '@moonshot-ai/agent-core-v2';
 import { z } from 'zod';
@@ -41,8 +42,10 @@ import {
   pluginIdParamSchema,
   pluginMcpServerParamSchema,
   pluginInfoQuerySchema,
+  pluginReloadSummarySchema,
   pluginSummarySchema,
   pluginSourceInspectionSchema,
+  pluginUpdateStatusesResponseSchema,
   previewPluginRequestSchema,
   setPluginMcpServerEnabledRequestSchema,
   startPluginInstallOperationRequestSchema,
@@ -54,6 +57,7 @@ import {
   type PluginMcpServerInfoWire,
   type PluginSkillInfoWire,
   type PluginSummaryWire,
+  type PluginUpdateStatusWire,
 } from '../protocol/rest-plugin';
 import { type ActionTable, dispatchAction } from './action-dispatch';
 
@@ -166,6 +170,17 @@ function toPluginInstallOperationWire(op: PluginInstallOperation): PluginInstall
     finished_at: op.finishedAt,
     error: op.error,
     result: op.result === undefined ? undefined : toPluginSummaryWire(op.result),
+  };
+}
+
+function toPluginUpdateStatusWire(status: PluginUpdateStatus): PluginUpdateStatusWire {
+  return {
+    id: status.id,
+    source: status.source,
+    current: status.current === undefined ? undefined : { ...status.current },
+    latest: { ...status.latest },
+    display_version: status.displayVersion,
+    update_available: status.updateAvailable,
   };
 }
 
@@ -593,6 +608,70 @@ export function registerPluginsRoutes(
     clearTrashRoute.path,
     clearTrashRoute.options,
     clearTrashRoute.handler as Parameters<PluginsRouteHost['post']>[2],
+  );
+
+  const reloadPluginsRoute = defineRoute(
+    {
+      method: 'POST',
+      path: '/plugins/reload',
+      success: { data: pluginReloadSummarySchema },
+      errors: { [ErrorCode.VALIDATION_FAILED]: {} },
+      description: 'Explicitly reload installed plugins and their capabilities from disk without restarting the app',
+      tags: ['plugins'],
+      operationId: 'reloadPlugins',
+    },
+    async (req, reply) => {
+      try {
+        const plugins = core.accessor.get(IPluginService);
+        const summary = await plugins.reloadPlugins();
+        const errors = summary.errors.map((entry) => ({ id: entry.id, message: entry.message }));
+        for (const plugin of await plugins.listPlugins()) {
+          if (!plugin.hasErrors || errors.some((entry) => entry.id === plugin.id)) continue;
+          try {
+            const info = await plugins.getPluginInfo({ id: plugin.id });
+            const message = info.diagnostics.find((diagnostic) => diagnostic.severity === 'error')?.message;
+            if (message !== undefined) errors.push({ id: plugin.id, message });
+          } catch {}
+        }
+        reply.send(okEnvelope({
+          added: [...summary.added],
+          removed: [...summary.removed],
+          errors,
+        }, req.id));
+      } catch (error) {
+        reply.send(mapPluginError(error, req.id));
+      }
+    },
+  );
+  app.post(
+    reloadPluginsRoute.path,
+    reloadPluginsRoute.options,
+    reloadPluginsRoute.handler as Parameters<PluginsRouteHost['post']>[2],
+  );
+
+  const checkPluginUpdatesRoute = defineRoute(
+    {
+      method: 'GET',
+      path: '/plugins/updates',
+      success: { data: pluginUpdateStatusesResponseSchema },
+      errors: { [ErrorCode.VALIDATION_FAILED]: {} },
+      description: 'Manually check installed GitHub and local-directory plugin sources for updates',
+      tags: ['plugins'],
+      operationId: 'checkPluginUpdates',
+    },
+    async (req, reply) => {
+      try {
+        const updates = await core.accessor.get(IPluginService).checkUpdates();
+        reply.send(okEnvelope({ updates: updates.map(toPluginUpdateStatusWire) }, req.id));
+      } catch (error) {
+        reply.send(mapPluginError(error, req.id));
+      }
+    },
+  );
+  app.get(
+    checkPluginUpdatesRoute.path,
+    checkPluginUpdatesRoute.options,
+    checkPluginUpdatesRoute.handler as Parameters<PluginsRouteHost['get']>[2],
   );
 
   const mcpServerToggleRoute = defineRoute(

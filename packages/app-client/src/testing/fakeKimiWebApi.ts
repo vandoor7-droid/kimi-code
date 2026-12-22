@@ -105,6 +105,8 @@ function emptyDaemon(): KimiWebApi {
     removePlugin: () => notScripted('removePlugin'),
     setPluginMcpServerEnabled: () => notScripted('setPluginMcpServerEnabled'),
     clearPluginTrash: () => notScripted('clearPluginTrash'),
+    reloadPlugins: () => notScripted('reloadPlugins'),
+    checkPluginUpdates: () => notScripted('checkPluginUpdates'),
     getMcpAuthStatuses: async () => [],
     inspectMcpAuthStatuses: async () => [],
     beginMcpAuth: () => notScripted('beginMcpAuth'),

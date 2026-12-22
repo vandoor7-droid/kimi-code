@@ -20,6 +20,8 @@ import { type ProviderConfig } from '#/features/providerCatalog/catalog/provider
 import { isOAuthCatalogVendor } from '#/features/providerCatalog/catalog/provider/provider-definition';
 
 import { SERVICES_SECTION, type ServicesConfig } from '#/features/web/config/configSection';
+import { normalizeWebSearchConfig, WEB_SEARCH_SECTION, type WebSearchConfig } from '#/features/web/config/webSearchConfig';
+import { CompositeWebSearchProvider, hasEnabledCommunitySearchChannel } from './compositeWebSearchProvider';
 import { MoonshotWebSearchProvider } from './providers/moonshot-web-search';
 import type { WebSearchProvider } from '#/features/web/tools/web-search/web-search';
 import { IWebSearchProviderService } from './webSearch';
@@ -37,6 +39,33 @@ export class WebSearchProviderService implements IWebSearchProviderService {
   ) {}
 
   getWebSearchProvider(modelAlias?: string): WebSearchProvider | undefined {
+    const configuration = this.webSearchConfiguration();
+    const hasCommunity = hasEnabledCommunitySearchChannel(configuration, (name) => process.env[name]);
+    const officialEnabled = configuration.official?.enabled === true;
+    const officialProvider =
+      officialEnabled && !hasCommunity ? this.getNativeWebSearchProvider(modelAlias) : undefined;
+    if (!hasCommunity && officialProvider === undefined) return undefined;
+    return new CompositeWebSearchProvider({
+      getConfig: () => this.config.get<WebSearchConfig>(WEB_SEARCH_SECTION),
+      resolveOfficial:
+        officialProvider === undefined
+          ? () => this.getNativeWebSearchProvider(modelAlias)
+          : () => officialProvider,
+      getEnv: (name) => process.env[name],
+    });
+  }
+
+  hasWebSearchProvider(modelAlias?: string): boolean {
+    const configuration = this.webSearchConfiguration();
+    if (hasEnabledCommunitySearchChannel(configuration, (name) => process.env[name])) return true;
+    return configuration.official?.enabled === true && this.hasNativeWebSearchProvider(modelAlias);
+  }
+
+  private webSearchConfiguration(): WebSearchConfig {
+    return normalizeWebSearchConfig(this.config.get<WebSearchConfig>(WEB_SEARCH_SECTION));
+  }
+
+  private getNativeWebSearchProvider(modelAlias?: string): WebSearchProvider | undefined {
     const search = this.configuredSearch();
     if (search !== undefined && search.oauth === undefined) {
       return this.buildServicesSearchProvider(search);
@@ -48,7 +77,7 @@ export class WebSearchProviderService implements IWebSearchProviderService {
     );
   }
 
-  hasWebSearchProvider(modelAlias?: string): boolean {
+  private hasNativeWebSearchProvider(modelAlias?: string): boolean {
     const search = this.configuredSearch();
     if (search !== undefined && search.oauth === undefined) return true;
     if (this.modelSearchProvider(modelAlias) !== undefined) return true;

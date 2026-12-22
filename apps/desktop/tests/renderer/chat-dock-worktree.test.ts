@@ -80,6 +80,10 @@ async function mountDock(): Promise<void> {
   app.provide(panelApiKey, undefined);
   app.mount(host);
   await nextTick();
+  for (let attempt = 0; attempt < 100 && !host.querySelector('[data-worktree-card], [data-worktree-invalid]'); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await nextTick();
+  }
 }
 
 async function press(action: string): Promise<void> {

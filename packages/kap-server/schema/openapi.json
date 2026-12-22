@@ -2870,6 +2870,7 @@
                 },
                 "type": "array"
               },
+              "web_search": {},
               "yolo": {
                 "type": "boolean"
               }
@@ -3257,25 +3258,7 @@
             "type": "string"
           },
           "ref": {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "enum": [
-                  "branch",
-                  "tag",
-                  "sha"
-                ],
-                "type": "string"
-              },
-              "value": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "value"
-            ],
-            "type": "object"
+            "$ref": "#/components/schemas/GetPluginsUpdatesResponseOkUpdateCurrent"
           },
           "repo": {
             "type": "string"
@@ -3473,6 +3456,27 @@
           "source",
           "origin",
           "installed_at"
+        ],
+        "type": "object"
+      },
+      "GetPluginsUpdatesResponseOkUpdateCurrent": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "branch",
+              "tag",
+              "sha"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
         ],
         "type": "object"
       },
@@ -7897,6 +7901,7 @@
                     ],
                     "type": "string"
                   },
+                  "web_search": {},
                   "yolo": {
                     "type": "boolean"
                   }
@@ -14281,6 +14286,98 @@
         ]
       }
     },
+    "/api/v1/plugins/reload": {
+      "post": {
+        "description": "Explicitly reload installed plugins and their capabilities from disk without restarting the app",
+        "operationId": "reloadPlugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            0
+                          ],
+                          "type": "number"
+                        },
+                        "data": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "added": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "errors": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "message"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "removed": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "added",
+                            "removed",
+                            "errors"
+                          ],
+                          "type": "object"
+                        },
+                        "details": {},
+                        "msg": {
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data",
+                        "request_id"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorValidationFailed"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
     "/api/v1/plugins/trash/clear": {
       "post": {
         "description": "Permanently delete copies kept in the recoverable plugin trash",
@@ -14327,6 +14424,105 @@
                     "request_id"
                   ],
                   "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/updates": {
+      "get": {
+        "description": "Manually check installed GitHub and local-directory plugin sources for updates",
+        "operationId": "checkPluginUpdates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            0
+                          ],
+                          "type": "number"
+                        },
+                        "data": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "updates": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "current": {
+                                    "$ref": "#/components/schemas/GetPluginsUpdatesResponseOkUpdateCurrent"
+                                  },
+                                  "display_version": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "latest": {
+                                    "$ref": "#/components/schemas/GetPluginsUpdatesResponseOkUpdateCurrent"
+                                  },
+                                  "source": {
+                                    "enum": [
+                                      "local-path",
+                                      "local-zip",
+                                      "zip-url",
+                                      "github"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "update_available": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "source",
+                                  "latest",
+                                  "display_version",
+                                  "update_available"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "updates"
+                          ],
+                          "type": "object"
+                        },
+                        "details": {},
+                        "msg": {
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data",
+                        "request_id"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorValidationFailed"
+                    }
+                  ]
                 }
               }
             },

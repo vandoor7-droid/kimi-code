@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { browserCommandTakesControl, browserControlTurn, createBrowserCommandGate, prepareBrowserExecution } from './lib/browserExecutionReadiness';
+import { skipDesktopOnboarding } from './lib/desktopOnboarding';
 import { createBrowserUiCommandQueue, createBrowserUiRequestTracker } from './lib/browserUiCommandQueue';
 import { observeBrowserPermissions } from './lib/browserPermissions';
 import { browserApprovalBrowserIds, observeBrowserPageDialogs } from './lib/browserPageDialogs';
@@ -15,7 +16,7 @@ import { registerBrowserOverlayMenu } from './lib/browserOverlayMenu';
 import { createBrowserAnnotationHost } from './lib/browserAnnotationHost';
 import type { BrowserAnnotationContextRequest } from '../shared/browser-annotation';
 import { useMenuDragRegions } from './composables/useMenuDragRegions';
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue';
 import { useTerminalActivity } from './composables/useTerminalActivity';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
@@ -32,15 +33,13 @@ import { ModelSwitchConfirmDialog } from '@moonshot-ai/app-components';
 import { DesktopFeedbackKey, useDesktopFeedback, type GlobalFeedbackTarget } from './composables/useDesktopFeedback';
 import ScreenshotGuidanceDialog from './components/dialogs/ScreenshotGuidanceDialog.vue';
 import { ErrorBoundary } from '@moonshot-ai/app-components';
-import SettingsDialog from './components/settings/SettingsDialog.vue';
-import PrPreviewModal from './components/PrPreviewModal.vue';
+import type SettingsDialogComponent from './components/settings/SettingsDialog.vue';
 import { usePrPreview } from './composables/usePrPreview';
 import { AddWorkspaceDialog, WorkspaceEditDialog } from '@moonshot-ai/app-components';
 import { CliSessionImportDialog, ConfirmDialogHost, LinkCardHost, PastedTextDialog, WorktreeManageDialogHost, mountLinkCard, openPastedTextDialog, usePastedTextStats, type CliSessionImportDialogTrack } from '@moonshot-ai/app-components';
 import BrowserOverlayConfirmHost from './components/browser-overlay/BrowserOverlayConfirmHost.vue';
 import BrowserOverlayHostConfirm from './components/browser-overlay/BrowserOverlayHostConfirm.vue';
-import MobileAppShell from './components/mobile/MobileAppShell.vue';
-import MobileSettingsSheet from './components/mobile/MobileSettingsSheet.vue';
+import type MobileAppShellComponent from './components/mobile/MobileAppShell.vue';
 import { GlobalLoading } from '@moonshot-ai/app-components';
 import { getDeviceApi, useKimiWebClient, promptAttachmentToTurnAttachment, turnFileContentFetcher } from '@moonshot-ai/app-client/client';
 import { approvalsStore, sessionViewsStore, workspacesStore, modelsStore, notificationsStore, authStore, sessionsStore, warningsStore, filesStore, permissionsStore, enableSessionRating, modelSwitchConfirmStore, effortSwitchStore, hostsStore, uiPreferencesStore } from '@moonshot-ai/app-client/stores';
@@ -125,6 +124,12 @@ import { isAppActionId, type AppActionId } from '../shared/action-ids';
 import { createBrowserId } from '../shared/browser';
 import type { BrowserUiCommandRequest, BrowserUiState } from '../shared/browser-automation';
 import type { BrowserSettingsSection } from '../shared/browser-data';
+
+// Settings and the plugin manager are user-opened surfaces; load their component graph on first open.
+const SettingsDialog = defineAsyncComponent(() => import('./components/settings/SettingsDialog.vue'));
+const PrPreviewModal = defineAsyncComponent(() => import('./components/PrPreviewModal.vue'));
+const MobileAppShell = defineAsyncComponent(() => import('./components/mobile/MobileAppShell.vue'));
+const MobileSettingsSheet = defineAsyncComponent(() => import('./components/mobile/MobileSettingsSheet.vue'));
 
 clearEmbeddedServerCredential(window.location.search);
 initServerAuth();
@@ -366,7 +371,7 @@ function toggleSessionUnread(id: string): void {
   });
 });
 
-usePageTitle({ title: desktopBridge ? 'Kimi Code Solo' : client.documentBaseTitle });
+usePageTitle({ title: desktopBridge ? 'Kimi Code Light' : client.documentBaseTitle });
 
 let appHeightRaf = 0;
 const writeAppViewportVars = createAppViewportVarsWriter(document.documentElement.style);
@@ -547,7 +552,7 @@ const MENU_ACTION_TO_SHORTCUT: Record<string, AppActionId> = {
 };
 
 const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null);
-const settingsDialogRef = ref<InstanceType<typeof SettingsDialog> | null>(null);
+const settingsDialogRef = ref<InstanceType<typeof SettingsDialogComponent> | null>(null);
 
 const OPEN_IN_FILE_EXCLUDED_IDS: ReadonlySet<string> = new Set([
   'terminal',
@@ -1527,6 +1532,10 @@ const {
   },
   openQuickModelMenu: (targetSid?: string) => conversationPaneRef.value?.openModelMenu(targetSid),
 });
+
+// Desktop renders no onboarding wizard; complete it when hydrated so the shell
+// is never left inert to real pointer input.
+skipDesktopOnboarding(showOnboarding, completeOnboarding);
 
 useCliSessionImportNotice({
   enabled: computed(() => initialized.value && !showOnboarding.value),
@@ -2591,7 +2600,7 @@ function handleSelectSession(selection: {
 }
 
 const mobileChatVisible = ref(false);
-const mobileAppShellRef = ref<InstanceType<typeof MobileAppShell> | null>(null);
+const mobileAppShellRef = ref<InstanceType<typeof MobileAppShellComponent> | null>(null);
 const mobileAddWorkspaceError = ref<string | null>(null);
 
 function handleMobileSelectSession(sessionId: string): void {

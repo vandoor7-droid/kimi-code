@@ -15,10 +15,10 @@ if (canary && preview) throw new Error('Canary and Preview builds are mutually e
 const iconChannel = preview ? 'preview' : canary ? 'canary' : null;
 
 const artifactName = preview
-  ? 'KimiCodeSoloPreview-${version}-${os}-${arch}.${ext}'
+  ? 'KimiCodeLightPreview-${version}-${os}-${arch}.${ext}'
   : canary
-  ? 'KimiCodeSoloCanary-${version}-${os}-${arch}.${ext}'
-  : 'KimiCodeSolo-${version}-${os}-${arch}.${ext}';
+  ? 'KimiCodeLightCanary-${version}-${os}-${arch}.${ext}'
+  : 'KimiCodeLight-${version}-${os}-${arch}.${ext}';
 
 async function embedTahoeIconCatalog(context) {
   if (context.electronPlatformName !== 'darwin') return;
@@ -98,8 +98,8 @@ function injectLinuxMetainfo(context) {
 
 module.exports = {
   appId: preview ? 'com.kimi.solo.desktop.preview' : canary ? 'com.kimi.solo.desktop.canary' : 'com.kimi.solo.desktop',
-  productName: preview ? 'Kimi Code Solo Preview' : canary ? 'Kimi Code Solo Canary' : 'Kimi Code Solo',
-  copyright: 'Copyright © Kimi Code Solo contributors',
+  productName: preview ? 'Kimi Code Light Preview' : canary ? 'Kimi Code Light Canary' : 'Kimi Code Light',
+  copyright: 'Copyright © Kimi Code Light contributors',
 
   afterPack: async (context) => {
     await embedTahoeIconCatalog(context);
@@ -109,8 +109,8 @@ module.exports = {
   protocols: preview
     ? []
     : canary
-      ? [{ name: 'Kimi Code Solo Canary', role: 'Viewer', schemes: ['kimi-code-solo-canary'] }]
-      : [{ name: 'Kimi Code Solo', role: 'Viewer', schemes: ['kimi-code-solo'] }],
+      ? [{ name: 'Kimi Code Light Canary', role: 'Viewer', schemes: ['kimi-code-solo-canary'] }]
+      : [{ name: 'Kimi Code Light', role: 'Viewer', schemes: ['kimi-code-solo'] }],
 
   directories: {
     output: 'dist-app',

@@ -114,6 +114,7 @@ import {
   WEB_SEARCH_BASE_URL_ENV,
   type ServicesConfig,
 } from '#/features/web/config/configSection';
+import { WEB_SEARCH_SECTION, type WebSearchConfig } from '#/features/web/config/webSearchConfig';
 import {
   MCP_MAX_STDIO_MESSAGE_BYTES_ENV,
   MCP_SECTION,
@@ -1497,6 +1498,25 @@ describe('config deprecations', () => {
     await config.ready;
     return { config, disposables, storage };
   }
+
+  it('persists independent web search switches across a config restart', async () => {
+    const first = await createConfig({});
+    const saved: WebSearchConfig = {
+      free: { enabled: true, engines: { bing: { enabled: true }, ddg: { enabled: false } } },
+      keyed: { engines: { exa: { enabled: true } } },
+      official: { enabled: false },
+      allowPaidFallback: true,
+      order: ['bing', 'exa', 'official'],
+    };
+    await first.config.set(WEB_SEARCH_SECTION, saved);
+    const onDisk = new TextDecoder().decode(await first.storage.read('', 'config.toml'));
+    expect(onDisk).toContain('web_search');
+    first.disposables.dispose();
+
+    const second = await createConfig({}, onDisk);
+    expect(second.config.get<WebSearchConfig>(WEB_SEARCH_SECTION)).toMatchObject(saved);
+    second.disposables.dispose();
+  });
 
   it('warns and ignores retired TOML keys and environment variables', async () => {
     const deprecated = await createConfig({}, '[loop_control]\nmax_retries_per_step = 3\n');

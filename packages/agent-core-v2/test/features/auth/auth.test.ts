@@ -27,6 +27,7 @@ import {
   ServicesConfigSchema,
   type ServicesConfig,
 } from '#/features/web/config/configSection';
+import { WEB_SEARCH_SECTION, type WebSearchConfig } from '#/features/web/config/webSearchConfig';
 import { IWebSearchProviderService } from '#/features/web/app/webSearch/webSearch';
 import { WebSearchProviderService } from '#/features/web/app/webSearch/webSearchService';
 import { IAuthLegacyService } from '#/features/auth/authLegacy';
@@ -1575,6 +1576,7 @@ describe('WebSearchProviderService', () => {
   let models: Record<string, ModelRecord>;
   let defaultModel: string | undefined;
   let servicesConfig: ServicesConfig | undefined;
+  let webSearchConfig: WebSearchConfig | undefined;
   let resolveTokenProvider: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -1584,6 +1586,7 @@ describe('WebSearchProviderService', () => {
     models = {};
     defaultModel = undefined;
     servicesConfig = undefined;
+    webSearchConfig = { free: { enabled: false }, official: { enabled: true } };
     resolveTokenProvider = vi
       .fn()
       .mockReturnValue({ getAccessToken: async () => 'access-token' });
@@ -1613,7 +1616,11 @@ describe('WebSearchProviderService', () => {
         });
         reg.definePartialInstance(IConfigService, {
           get: ((domain: string) =>
-            domain === SERVICES_SECTION ? servicesConfig : undefined) as IConfigService['get'],
+            domain === SERVICES_SECTION
+              ? servicesConfig
+              : domain === WEB_SEARCH_SECTION
+                ? webSearchConfig
+                : undefined) as IConfigService['get'],
         });
         reg.define(IWebSearchProviderService, WebSearchProviderService);
       },
@@ -1630,6 +1637,41 @@ describe('WebSearchProviderService', () => {
   it('returns undefined when the managed provider is not configured', () => {
     providers = { [NON_OAUTH_PROVIDER]: { type: 'openai', apiKey: 'sk-test' } };
     expect(createService().getWebSearchProvider()).toBeUndefined();
+    expect(resolveTokenProvider).not.toHaveBeenCalled();
+  });
+
+  it('defaults to keyless community search without resolving official credentials', () => {
+    webSearchConfig = undefined;
+    servicesConfig = {
+      moonshotSearch: { baseUrl: 'https://search.example.com/search', apiKey: 'search-key' },
+    };
+    providers = {
+      [OAUTH_PROVIDER]: {
+        type: 'kimi',
+        baseUrl: 'https://api.example.com/v1',
+        oauth: { storage: 'file', key: 'oauth/kimi-code' },
+      },
+    };
+    expect(createService().hasWebSearchProvider()).toBe(true);
+    expect(createService().getWebSearchProvider()).toBeDefined();
+    expect(resolveTokenProvider).not.toHaveBeenCalled();
+  });
+
+  it('uses an enabled keyless engine without touching official credentials', () => {
+    webSearchConfig = {
+      free: { engines: { bing: { enabled: true } } },
+      official: { enabled: false },
+      order: ['bing'],
+    };
+    providers = {
+      [OAUTH_PROVIDER]: {
+        type: 'kimi',
+        baseUrl: 'https://api.example.com/v1',
+        oauth: { storage: 'file', key: 'oauth/kimi-code' },
+      },
+    };
+    expect(createService().hasWebSearchProvider()).toBe(true);
+    expect(createService().getWebSearchProvider()).toBeDefined();
     expect(resolveTokenProvider).not.toHaveBeenCalled();
   });
 
@@ -1801,7 +1843,11 @@ describe('WebSearchProviderService', () => {
       { args: { requestHeaders: {} } } as unknown as IBootstrapService,
       {
         get: ((domain: string) =>
-          domain === SERVICES_SECTION ? servicesConfig : undefined) as IConfigService['get'],
+          domain === SERVICES_SECTION
+            ? servicesConfig
+            : domain === WEB_SEARCH_SECTION
+              ? webSearchConfig
+              : undefined) as IConfigService['get'],
       } as IConfigService,
       notFrozen,
     );

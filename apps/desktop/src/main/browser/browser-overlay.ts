@@ -297,7 +297,6 @@ function ensureEntry(): BrowserOverlayEntry {
 export function attachBrowserOverlayWindow(win: MainWindow): void {
   if (hostWindow !== null && hostWindow !== win) destroyEntry();
   hostWindow = win;
-  ensureEntry();
   win.webContents.on('did-start-navigation', details => {
     if (!details.isMainFrame || details.isSameDocument) return;
     const entry = liveEntry();

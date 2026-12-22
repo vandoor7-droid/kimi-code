@@ -507,10 +507,10 @@ async function onLogout(): Promise<void> {
     type="button"
     aria-haspopup="menu"
     :aria-expanded="menuOpen"
-    :aria-label="t('settings.title')"
+    :aria-label="t('sidebar.options')"
     @click.stop="toggleMenu"
   >
-    <Icon name="settings" />
+    <Icon name="dots-horizontal" />
   </button>
 
   <!-- Teleport: the sidebar column's container-type would capture position:fixed and mis-anchor the menu. -->

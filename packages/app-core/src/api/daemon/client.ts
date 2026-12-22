@@ -42,9 +42,11 @@ import type {
   AppMcpServerLocator,
   AppPluginCapabilities,
   AppPluginInstallOperation,
+  AppPluginReloadSummary,
   AppPluginSourceInspection,
   AppPluginMarketplaceEntry,
   AppPluginSummary,
+  AppPluginUpdateStatus,
   AppSession,
   AppSessionProfileUpdate,
   UpdateSessionInput,
@@ -167,8 +169,10 @@ import {
   toAppPluginCapabilities,
   toAppPluginInstallOperation,
   toAppPluginMarketplaceEntry,
+  toAppPluginReloadSummary,
   toAppPluginSourceInspection,
   toAppPluginSummary,
+  toAppPluginUpdateStatus,
   toAppProvider,
   toAppQueuedInput,
   toAppSession,
@@ -247,8 +251,10 @@ import type {
   WirePluginCapabilities,
   WirePluginInstallOperation,
   WirePluginMarketplaceEntry,
+  WirePluginReloadSummary,
   WirePluginSourceInspection,
   WirePluginSummary,
+  WirePluginUpdateStatus,
   WirePromptSubmitResult,
   WirePromptSteerResult,
   WireProvider,
@@ -1323,6 +1329,16 @@ export class DaemonKimiWebApi implements KimiWebApi {
     return this.http.post<{ removed: number }>('/plugins/trash/clear', {});
   }
 
+  async reloadPlugins(): Promise<AppPluginReloadSummary> {
+    const data = await this.http.post<WirePluginReloadSummary>('/plugins/reload', {}, { timeoutMs: 180_000 });
+    return toAppPluginReloadSummary(data);
+  }
+
+  async checkPluginUpdates(): Promise<AppPluginUpdateStatus[]> {
+    const data = await this.http.get<{ updates: WirePluginUpdateStatus[] }>('/plugins/updates', undefined, { timeoutMs: 180_000 });
+    return (data.updates ?? []).map(toAppPluginUpdateStatus);
+  }
+
   async getMcpAuthStatuses(options?: { cwd?: string }): Promise<AppMcpAuthStatus[]> {
     const data = await this.http.get<WireMcpAuthStatus[]>('/mcp/auth-statuses', {
       verify: 'false',
@@ -2090,6 +2106,7 @@ export class DaemonKimiWebApi implements KimiWebApi {
       permission: 'permission',
       hooks: 'hooks',
       services: 'services',
+      webSearch: 'web_search',
       mergeAllAvailableSkills: 'merge_all_available_skills',
       extraSkillDirs: 'extra_skill_dirs',
       loopControl: 'loop_control',

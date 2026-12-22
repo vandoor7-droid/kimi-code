@@ -109,7 +109,7 @@ type PluginInspection = Pick<
 
 const INSPECTION_CACHE_LIMIT = 20;
 
-/** Bundled official plugins in Kimi Code Solo are immutable and hidden from the user plugin manager. */
+/** Bundled official plugins in Kimi Code Light are immutable and hidden from the user plugin manager. */
 const SOLO_BUILTIN_PLUGIN_IDS: ReadonlySet<string> = new Set([
   'kimi-browser-extension',
   'kimi-cu-win',
@@ -175,7 +175,7 @@ export class PluginManager {
     if (SOLO_BUILTIN_PLUGIN_IDS.has(key)) {
       throw new Error2(
         ErrorCodes.VALIDATION_FAILED,
-        `Plugin "${key}" is built into Kimi Code Solo and cannot be installed, enabled, disabled, updated, or removed.`,
+        `Plugin "${key}" is built into Kimi Code Light and cannot be installed, enabled, disabled, updated, or removed.`,
         { details: { id: key } },
       );
     }
@@ -623,13 +623,17 @@ export class PluginManager {
       (record) =>
         this.recordAllowed(record) &&
         this.recordAvailable(record) &&
-        record.source === 'github' &&
-        record.github !== undefined,
+        ((record.source === 'github' && record.github !== undefined) ||
+          ((record.source === 'local-path' || record.source === 'local-zip' || record.source === 'zip-url') &&
+            record.originalSource !== undefined)),
     );
     const results = await Promise.all(
       records.map(async (record) => {
         try {
-          return await checkGithubUpdate(record);
+          if (record.source === 'github') return await checkGithubUpdate(record);
+          return record.source === 'local-path'
+            ? await checkLocalPathUpdate(record)
+            : await checkArchiveUpdate(record);
         } catch {
           return undefined;
         }
@@ -1106,6 +1110,73 @@ async function checkGithubUpdate(record: PluginRecord): Promise<PluginUpdateStat
     displayVersion: latest.displayVersion,
     updateAvailable,
   };
+}
+
+async function checkLocalPathUpdate(record: PluginRecord): Promise<PluginUpdateStatus | undefined> {
+  if (record.originalSource === undefined) return undefined;
+  let sourceRoot: string;
+  try {
+    sourceRoot = await normalizeInstallRoot(record.originalSource);
+    if (!(await stat(sourceRoot)).isDirectory()) return undefined;
+  } catch {
+    return undefined;
+  }
+  const [installedDigest, latestDigest] = await Promise.all([
+    hashPluginTree(record.root),
+    hashPluginTree(sourceRoot),
+  ]);
+  let displayVersion = record.manifest?.version ?? latestDigest;
+  try {
+    const parsed = await parseManifest(sourceRoot);
+    if (parsed.manifest?.version !== undefined) displayVersion = parsed.manifest.version;
+  } catch {
+    // A source changing during a manual check is simply reported as not comparable this time.
+    if (installedDigest !== latestDigest) return undefined;
+  }
+  return {
+    id: record.id,
+    source: 'local-path',
+    current: { kind: 'sha', value: installedDigest },
+    latest: { kind: 'sha', value: latestDigest },
+    displayVersion,
+    updateAvailable: installedDigest !== latestDigest,
+  };
+}
+
+async function checkArchiveUpdate(record: PluginRecord): Promise<PluginUpdateStatus | undefined> {
+  if (record.originalSource === undefined) return undefined;
+  if (record.source !== 'local-zip' && record.source !== 'zip-url') return undefined;
+  let temporary: string | undefined;
+  try {
+    const resolved = resolveInstallSource(record.originalSource);
+    const buffer = resolved.kind === 'local-path'
+      ? await readFile(resolved.path)
+      : resolved.kind === 'zip-url'
+        ? await downloadZip(resolved.path)
+        : undefined;
+    if (buffer === undefined) return undefined;
+    temporary = await mkdtemp(path.join(tmpdir(), 'kimi-plugin-update-check-'));
+    const sourceRoot = await extractZip(buffer, temporary);
+    const parsed = await parseManifest(sourceRoot);
+    if (parsed.manifest === undefined) return undefined;
+    if (normalizePluginId(parsed.manifest.name) !== normalizePluginId(record.id)) return undefined;
+    const [installedDigest, latestDigest] = await Promise.all([
+      hashPluginTree(record.root),
+      hashPluginTree(sourceRoot),
+    ]);
+    return {
+      id: record.id,
+      source: record.source,
+      current: { kind: 'sha', value: installedDigest },
+      latest: { kind: 'sha', value: latestDigest },
+      displayVersion: parsed.manifest.version ?? record.manifest?.version ?? latestDigest,
+      updateAvailable: installedDigest !== latestDigest,
+    };
+  } catch {
+    return undefined;
+  } finally {
+    if (temporary !== undefined) await rm(temporary, { recursive: true, force: true });
+  }
 }
 
 function explicitGithubRef(record: PluginRecord): PluginGithubMetadata['ref'] | undefined {

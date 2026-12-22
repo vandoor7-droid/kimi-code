@@ -74,11 +74,11 @@ describe('Preview distribution', () => {
 
   it('sets an explicit Solo process name on the stable channel before logging', async () => {
     const previousVersion = mocks.version;
-    mocks.version = '1.7.1';
+    mocks.version = '1.7.2';
     try {
       await import('../../../src/main/app/index');
       await vi.waitFor(() => expect(mocks.main).toHaveBeenCalledOnce());
-      expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Solo');
+      expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Light');
       expect(mocks.setName.mock.invocationCallOrder[0]).toBeLessThan(mocks.initMainLogging.mock.invocationCallOrder[0]!);
     } finally {
       mocks.version = previousVersion;
@@ -93,7 +93,7 @@ describe('Preview distribution', () => {
       { scheme: 'shot', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } },
     ]);
     expect(mocks.registerSchemes.mock.invocationCallOrder[0]).toBeLessThan(mocks.main.mock.invocationCallOrder[0]!);
-    expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Solo Preview');
+    expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Light Preview');
     expect(mocks.setName.mock.invocationCallOrder[0]).toBeLessThan(mocks.initMainLogging.mock.invocationCallOrder[0]!);
     expect(mocks.logLaunchBanner).toHaveBeenCalledOnce();
     expect(mocks.setName.mock.invocationCallOrder[0]).toBeLessThan(mocks.startCrashReporter.mock.invocationCallOrder[0]!);
@@ -122,9 +122,9 @@ describe('Preview distribution', () => {
   });
 
   it.each([
-    ['stable', false, false, 'com.kimi.solo.desktop', 'Kimi Code Solo'],
-    ['canary', true, false, 'com.kimi.solo.desktop.canary', 'Kimi Code Solo Canary'],
-    ['preview', false, true, 'com.kimi.solo.desktop.preview', 'Kimi Code Solo Preview'],
+    ['stable', false, false, 'com.kimi.solo.desktop', 'Kimi Code Light'],
+    ['canary', true, false, 'com.kimi.solo.desktop.canary', 'Kimi Code Light Canary'],
+    ['preview', false, true, 'com.kimi.solo.desktop.preview', 'Kimi Code Light Preview'],
   ] as const)('packages %s with a distinct identity and the intended update/deep-link settings', (_, canary, preview, appId, productName) => {
     vi.stubEnv('KIMI_DESKTOP_CANARY', String(canary));
     vi.stubEnv('KIMI_DESKTOP_PREVIEW', String(preview));
@@ -135,13 +135,13 @@ describe('Preview distribution', () => {
       preview
         ? []
         : canary
-          ? [{ name: 'Kimi Code Solo Canary', role: 'Viewer', schemes: ['kimi-code-solo-canary'] }]
-          : [{ name: 'Kimi Code Solo', role: 'Viewer', schemes: ['kimi-code-solo'] }],
+          ? [{ name: 'Kimi Code Light Canary', role: 'Viewer', schemes: ['kimi-code-solo-canary'] }]
+          : [{ name: 'Kimi Code Light', role: 'Viewer', schemes: ['kimi-code-solo'] }],
     );
     expect(config.publish).toBeNull();
-    if (preview) expect(config.mac.artifactName).toBe('KimiCodeSoloPreview-${version}-${os}-${arch}.${ext}');
+    if (preview) expect(config.mac.artifactName).toBe('KimiCodeLightPreview-${version}-${os}-${arch}.${ext}');
     if (preview) {
-      expect(config.win.artifactName).toBe('KimiCodeSoloPreview-${version}-${os}-${arch}.${ext}');
+      expect(config.win.artifactName).toBe('KimiCodeLightPreview-${version}-${os}-${arch}.${ext}');
       expect(config.win.icon).toBe('build/icon-preview.ico');
       expect(config.win.extraResources).toEqual([
         { from: 'solo-plugins', to: 'solo-plugins', filter: ['**/*', '!.cache/**', '!.solo-plugin-cache/**'] },

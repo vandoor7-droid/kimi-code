@@ -172,7 +172,7 @@ describe('startDesktopServer', () => {
       productName: 'kimi-code-solo',
       version: '1.2.3',
       platform: 'kimi_code_desktop',
-      displayName: 'Kimi Code Solo',
+      displayName: 'Kimi Code Light',
       replyRendering: expect.stringContaining('desktop app'),
     });
     const bashSelections = process.platform === 'win32' ? [['C:\\Git\\bin\\bash.exe']] : [];

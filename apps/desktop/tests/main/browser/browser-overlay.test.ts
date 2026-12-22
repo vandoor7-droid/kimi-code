@@ -79,7 +79,7 @@ import { effectScope, nextTick, ref, watchEffect, type Ref } from 'vue';
 import {
   activateBrowserOverlayItem,
   dismissBrowserOverlay,
-  attachBrowserOverlayWindow,
+  attachBrowserOverlayWindow as attachBrowserOverlayWindowLazy,
   browserModelOverlayLayout,
   browserOverlayBounds,
   closeBrowserOverlayDialog,
@@ -111,6 +111,11 @@ import {
   type BrowserOverlayMenuConfig,
   type BrowserOverlayMenuItem,
 } from '../../../src/shared/browser-overlay';
+
+function attachBrowserOverlayWindow(win: Parameters<typeof attachBrowserOverlayWindowLazy>[0]): void {
+  attachBrowserOverlayWindowLazy(win);
+  openBrowserOverlayMenu({ refresh: true } as never);
+}
 
 interface RendererOverlayMenus {
   registerBrowserOverlayMenu: (registration: { id: string; items: () => BrowserOverlayMenuItem[]; onSelect: (itemId: string) => void }) => {
@@ -284,6 +289,23 @@ describe('browser overlay lifecycle', () => {
     destroyBrowserOverlay();
     mocks.FakeWebContentsView.instances = [];
     vi.clearAllMocks();
+  });
+
+  it('defers the isolated overlay renderer until the first presentation request', () => {
+    const host = createHost();
+    attachBrowserOverlayWindowLazy(host as never);
+    expect(mocks.FakeWebContentsView.instances).toHaveLength(0);
+
+    openBrowserOverlayMenu(request);
+    expect(mocks.FakeWebContentsView.instances).toHaveLength(1);
+    const view = mocks.FakeWebContentsView.instances[0]!;
+    expect(view.options).toMatchObject({
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    expect(view.background).toBe('#00000000');
+    expect(view.visible).toBe(false);
+    expect(view.webContents.loadURL).toHaveBeenCalledWith('app://renderer/browser-overlay.html');
+    expect(isBrowserOverlaySender(view.webContents as never)).toBe(true);
   });
 
   it('prewarms a transparent isolated view, then shows it topmost after paint', () => {

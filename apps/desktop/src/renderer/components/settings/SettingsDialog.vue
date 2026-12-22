@@ -26,6 +26,7 @@ import {
 import { track } from '../../lib/track';
 import DockIconPicker from './DockIconPicker.vue';
 import BrowserSettingsTab from '../browser/BrowserSettingsTab.vue';
+import WebSearchSettingsTab from './WebSearchSettingsTab.vue';
 import { copyTextToClipboard, hasDesktopBridge, isLinuxDesktop, isMacosDesktop, isRcLocation, prefersNativeTitleBar, providerDisplayName } from '@moonshot-ai/app-core/lib';
 import { useContextInspector, useSessionMentions, useSidebarTabs } from '@moonshot-ai/app-core/composables';
 import { configStore, hostsStore, workspacesStore, modelsStore } from '@moonshot-ai/app-client/stores';
@@ -1052,7 +1053,15 @@ defineExpose({ confirmDiscard });
           />
         </section>
 
-        <section v-if="!SOLO_HIDE_OFFICIAL_ACCOUNT_UI && activeTab === 'account'" class="panel">
+        <section v-if="activeTab === 'webSearch'" class="panel">
+      <WebSearchSettingsTab
+        :config="config"
+        :saving="configSaving"
+        @update-config="emit('updateConfig', $event)"
+      />
+    </section>
+
+    <section v-if="!SOLO_HIDE_OFFICIAL_ACCOUNT_UI && activeTab === 'account'" class="panel">
           <section class="sec">
             <h3 class="sec-title">{{ t('settings.account') }}</h3>
             <div class="settings-group">

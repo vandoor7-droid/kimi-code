@@ -4,24 +4,28 @@ import { openLoginDialog } from './useAppDialogs';
 import { computed, reactive, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { DaemonNetworkError, isDaemonApiError, isDaemonNetworkError } from '@moonshot-ai/app-core/api';
 import { isCodeMembershipPlan, isMacosDesktop } from '@moonshot-ai/app-core/lib';
+import { v4 as uuidv4 } from 'uuid';
 import type {
   AppCapabilityInstallProgress,
   AppCapabilityStatus,
   AppPluginCapabilities,
   AppPluginInstallOperation,
+  AppPluginReloadSummary,
   AppPluginSourceInspection,
   AppPluginMarketplaceEntry,
   AppPluginSummary,
+  AppPluginUpdateStatus,
 } from '@moonshot-ai/app-core/api';
 
-export type PluginRowAction = 'install' | 'remove' | 'toggle' | 'mcp' | 'trash' | 'inspect';
+export type PluginRowAction = 'install' | 'remove' | 'toggle' | 'mcp' | 'trash' | 'inspect' | 'reload' | 'updates';
 
 export type PluginInstallResult = 'installed' | 'failed' | 'cancelled';
 
 export const CUSTOM_INSTALL_ROW_ID = '__custom__';
 export const PLUGIN_TRASH_ROW_ID = '__plugin_trash__';
+export const PLUGIN_RELOAD_ROW_ID = '__plugin_reload__';
+export const PLUGIN_UPDATES_ROW_ID = '__plugin_updates__';
 
-/** Official plugins bundled with Solo are intentionally absent from the user-facing plugin manager. */
 const SOLO_BUILTIN_PLUGIN_IDS = new Set([
   'kimi-browser-extension',
   'kimi-cu-win',
@@ -36,6 +40,7 @@ export interface PluginViewModel {
   installId: string;
   catalogEntry?: AppPluginMarketplaceEntry;
   installedPlugin?: AppPluginSummary;
+  sourceUpdate?: AppPluginUpdateStatus;
   capability?: AppCapabilityStatus;
   capabilityRequired: boolean;
   capabilityUnavailable: boolean;
@@ -68,6 +73,8 @@ export interface PluginsShelfState {
   capabilitiesLoadFailed: boolean;
   busy: Record<string, true | undefined>;
   rowErrors: Record<string, string | undefined>;
+  updateStatuses: Record<string, AppPluginUpdateStatus | undefined>;
+  updateCheck?: { tracked: number; available: number };
 }
 
 const state = reactive<PluginsShelfState>({
@@ -85,6 +92,7 @@ const state = reactive<PluginsShelfState>({
   capabilitiesLoadFailed: false,
   busy: {},
   rowErrors: {},
+  updateStatuses: {},
 });
 
 const settleListeners = new Set<(capabilityId: string) => void>();
@@ -112,6 +120,8 @@ export function __resetPluginsForTests(): void {
   delete trackedInstall.current;
   installedReadGeneration += 1;
   capabilityReadGenerations.clear();
+  state.updateStatuses = {};
+  state.updateCheck = undefined;
 }
 
 function onSettleOnce(id: string): { promise: Promise<void>; dispose: () => void } {
@@ -255,7 +265,6 @@ async function refresh(force = false): Promise<void> {
   state.error = null;
   try {
     const api = getClientApi();
-    // Solo has no hosted official marketplace; third-party plugins are installed by source.
     const [installedResult, capabilitiesResult] =
       await Promise.allSettled([
         api.listPlugins(),
@@ -448,6 +457,8 @@ function applyInstalledLocally(summary: AppPluginSummary): void {
   if (index >= 0) state.installed[index] = summary;
   else state.installed.push(summary);
   const entry = state.entries.find((candidate) => candidate.id === installedCatalogId(summary));
+  delete state.updateStatuses[summary.id];
+  state.updateCheck = undefined;
   if (
     entry !== undefined &&
     summary.version !== undefined &&
@@ -472,7 +483,9 @@ function applyRemoveLocally(id: string): void {
 }
 
 export function pluginRowShowsInstall(row: PluginViewModel): boolean {
-  if (row.cloudOnly || row.catalogEntry === undefined) return false;
+  if (row.cloudOnly) return false;
+  if (row.sourceUpdate?.updateAvailable === true && row.installedPlugin !== undefined) return true;
+  if (row.catalogEntry === undefined) return false;
   if (row.capabilityRequired) {
     const capability = row.capability;
     if (capability === undefined || !capability.supported) return false;
@@ -705,11 +718,15 @@ function makeRow(
     installedPlugin?.version !== undefined &&
     catalogEntry?.version !== undefined &&
     installedPlugin.version === catalogEntry.version;
+  const sourceUpdate = installedPlugin === undefined
+    ? undefined
+    : state.updateStatuses[installedPlugin.id];
   return {
     id,
     installId: catalogEntry?.capabilityId ?? capability?.id ?? catalogEntry?.id ?? installedPlugin?.id ?? id,
     catalogEntry,
     installedPlugin,
+    sourceUpdate,
     capability,
     capabilityRequired,
     capabilityUnavailable: capabilityRequired && capability === undefined,
@@ -731,7 +748,8 @@ function makeRow(
       nonEmptyString(capability?.description),
     iconUrl: catalogEntry?.iconUrl,
     updateAvailable:
-      installedPlugin !== undefined && catalogEntry?.updateAvailable === true && !sameVersion,
+      (installedPlugin !== undefined && catalogEntry?.updateAvailable === true && !sameVersion) ||
+      sourceUpdate?.updateAvailable === true,
   };
 }
 
@@ -1015,8 +1033,34 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
     ) => loadPluginCapabilities(row, sourceView, locale()),
     install: installEntry,
     installRow: async (row: PluginViewModel, options?: PluginInstallOptions): Promise<PluginInstallResult> => {
-      if (row.catalogEntry === undefined) return 'failed';
-      return installEntry(row.catalogEntry, options);
+      if (row.catalogEntry !== undefined) return installEntry(row.catalogEntry, options);
+      const source = row.installedPlugin?.originalSource;
+      if (source === undefined || row.sourceUpdate?.updateAvailable !== true) return 'failed';
+      let outcome: PluginInstallResult = 'failed';
+      const ok = await run(row.installId, 'install', async () => {
+        const summary = await getClientApi().installPlugin(source);
+        applyInstalledLocally(summary);
+        outcome = 'installed';
+      });
+      return ok ? outcome : 'failed';
+    },
+    reloadPlugins: async (): Promise<AppPluginReloadSummary | undefined> => {
+      let summary: AppPluginReloadSummary | undefined;
+      await run(PLUGIN_RELOAD_ROW_ID, 'reload', async () => {
+        summary = await getClientApi().reloadPlugins();
+        state.updateStatuses = {};
+        state.updateCheck = undefined;
+      });
+      return summary;
+    },
+    checkForUpdates: async (): Promise<AppPluginUpdateStatus[] | undefined> => {
+      let statuses: AppPluginUpdateStatus[] | undefined;
+      await run(PLUGIN_UPDATES_ROW_ID, 'updates', async () => {
+        statuses = await getClientApi().checkPluginUpdates();
+        state.updateStatuses = Object.fromEntries(statuses.map((status) => [status.id, status]));
+        state.updateCheck = { tracked: statuses.length, available: statuses.filter((status) => status.updateAvailable).length };
+      });
+      return statuses;
     },
     inspectSource: async (source: string): Promise<AppPluginSourceInspection | undefined> => {
       let inspection: AppPluginSourceInspection | undefined;
@@ -1030,7 +1074,7 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
       let outcome: 'completed' | 'cancelled' | 'failed' = 'failed';
       const generation = trackedInstallGeneration;
       const ok = await run(CUSTOM_INSTALL_ROW_ID, 'install', async () => {
-        const requestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `install-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const requestId = uuidv4();
         let operation = await getClientApi().startPluginInstallOperation({ requestId, source, expectedDigest });
         trackedInstall.current = operation;
         while (operation.status === 'queued' || operation.status === 'running' || operation.status === 'cancelling') {

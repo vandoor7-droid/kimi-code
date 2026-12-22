@@ -4,6 +4,7 @@ import path from 'node:path';
 import { startCrashReporter } from '../diagnostics/crash-reporter';
 import { initMainLogging, log, logLaunchBanner } from '../diagnostics/log';
 import { e2eWindowMode } from './e2e-mode';
+import { legacyUserDataDir } from './legacy-profile';
 import { registerAppSchemes } from './protocol';
 import { startShellEnvProbe } from '../system/shell-env';
 import { isCanaryVersion, isPreviewVersion } from '../release/release-channel';
@@ -29,15 +30,26 @@ if (!app.isPackaged && process.env['KIMI_DESKTOP_DEV_SUPERVISOR'] === '1') {
 }
 
 if (isCanaryVersion(app.getVersion())) {
-  app.setName('Kimi Code Solo Canary');
+  app.setName('Kimi Code Light Canary');
 } else if (isPreviewVersion(app.getVersion())) {
-  app.setName('Kimi Code Solo Preview');
+  app.setName('Kimi Code Light Preview');
 } else if (typeof app.setName === 'function') {
-  // Packaged Linux/Windows builds derive app.getName() from package name unless set explicitly.
-  app.setName('Kimi Code Solo');
+  app.setName('Kimi Code Light');
 }
 
-// Solo uses its own private Kimi home; never read or migrate the official desktop credentials/sessions.
+const hasExplicitUserDataDir =
+  (typeof app.commandLine?.hasSwitch === 'function' && app.commandLine.hasSwitch('user-data-dir')) ||
+  process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='));
+if (app.isPackaged && !hasExplicitUserDataDir && typeof app.setPath === 'function') {
+  app.setPath(
+    'userData',
+    legacyUserDataDir(app.getPath('appData'), {
+      canary: isCanaryVersion(app.getVersion()),
+      preview: isPreviewVersion(app.getVersion()),
+    }),
+  );
+}
+
 if (process.env['KIMI_CODE_HOME'] === undefined || process.env['KIMI_CODE_HOME'].trim() === '') {
   process.env['KIMI_CODE_HOME'] = path.join(app.getPath('userData'), 'kimi-home');
 }

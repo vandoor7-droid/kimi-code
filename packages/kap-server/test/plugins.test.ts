@@ -514,6 +514,80 @@ describe('server-v2 /api/v1 plugins', () => {
     expect(list.body.data.plugins).toEqual([]);
   });
 
+  it('manually checks local-directory plugin updates and reloads from disk over REST', async () => {
+    const source = await makePluginDir('update-route-demo', '1.0.0');
+    const installed = await call<{ enabled: boolean; version: string }>('POST', '/api/v1/plugins', { source });
+    expect(installed.body.code).toBe(0);
+    expect((await call('POST', '/api/v1/plugins/update-route-demo:enable')).body.code).toBe(0);
+    const initial = await call<{ updates: Array<{ id: string; source: string; update_available: boolean }> }>('GET', '/api/v1/plugins/updates');
+    expect(initial.body.code).toBe(0);
+    expect(initial.body.data.updates).toEqual([
+      expect.objectContaining({ id: 'update-route-demo', source: 'local-path', update_available: false }),
+    ]);
+
+    await writeFile(join(source, 'kimi.plugin.json'), JSON.stringify({ name: 'update-route-demo', version: '1.1.0' }), 'utf8');
+    const available = await call<{ updates: Array<{ id: string; display_version: string; update_available: boolean; current: { kind: string; value: string }; latest: { kind: string; value: string } }> }>('GET', '/api/v1/plugins/updates');
+    expect(available.body.code).toBe(0);
+    expect(available.body.data.updates).toEqual([
+      expect.objectContaining({ id: 'update-route-demo', display_version: '1.1.0', update_available: true }),
+    ]);
+    expect(available.body.data.updates[0]?.latest.value).not.toBe(available.body.data.updates[0]?.current.value);
+    const reloaded = await call<{ added: string[]; removed: string[]; errors: Array<{ id: string; message: string }> }>('POST', '/api/v1/plugins/reload');
+    expect(reloaded.body).toMatchObject({ code: 0, data: { added: [], removed: [], errors: [] } });
+    const unchanged = await call<{ version: string; enabled: boolean }>('GET', '/api/v1/plugins/update-route-demo');
+    expect(unchanged.body.data).toMatchObject({ version: '1.0.0', enabled: true });
+
+    const updated = await call<{ version: string; enabled: boolean }>('POST', '/api/v1/plugins', { source });
+    expect(updated.body.data).toMatchObject({ version: '1.1.0', enabled: true });
+    const afterUpdate = await call<{ updates: Array<{ id: string; update_available: boolean }> }>('GET', '/api/v1/plugins/updates');
+    expect(afterUpdate.body.data.updates).toEqual([
+      expect.objectContaining({ id: 'update-route-demo', update_available: false }),
+    ]);
+    const detail = await call<{ root: string }>('GET', '/api/v1/plugins/update-route-demo');
+    const installedManifest = join(detail.body.data.root, 'kimi.plugin.json');
+    await writeFile(installedManifest, '{ not valid JSON', 'utf8');
+    const broken = await call<{ errors: Array<{ id: string; message: string }> }>('POST', '/api/v1/plugins/reload');
+    expect(broken.body.code).toBe(0);
+    expect(broken.body.data.errors).toEqual([
+      expect.objectContaining({ id: 'update-route-demo', message: expect.stringContaining('Failed to parse kimi.plugin.json') }),
+    ]);
+    await writeFile(installedManifest, JSON.stringify({ name: 'update-route-demo', version: '1.1.0' }), 'utf8');
+    const recovered = await call<{ errors: Array<{ id: string; message: string }> }>('POST', '/api/v1/plugins/reload');
+    expect(recovered.body).toMatchObject({ code: 0, data: { errors: [] } });
+    expect((await call('POST', '/api/v1/plugins/update-route-demo:remove')).body.code).toBe(0);
+    await call('POST', '/api/v1/plugins/trash/clear');
+  });
+
+  it('checks and applies manual local-ZIP plugin updates over REST without changing enablement', async () => {
+    const archiveDir = await mkdtemp(join(tmpdir(), 'kimi-test-plugin-zip-update-'));
+    createdDirs.push(archiveDir);
+    const archivePath = join(archiveDir, 'update-route-zip.zip');
+    await writeFile(archivePath, makeZip('update-route-zip', '1.0.0', 'first archive'));
+    const installed = await call<{ id: string; source: string; version: string; enabled: boolean }>('POST', '/api/v1/plugins', { source: archivePath });
+    expect(installed.body.code).toBe(0);
+    expect(installed.body.data).toMatchObject({ id: 'update-route-zip', source: 'local-zip', version: '1.0.0', enabled: false });
+    expect((await call('POST', '/api/v1/plugins/update-route-zip:enable')).body.code).toBe(0);
+    const initial = await call<{ updates: Array<{ id: string; source: string; update_available: boolean }> }>('GET', '/api/v1/plugins/updates');
+    expect(initial.body.data.updates).toEqual([
+      expect.objectContaining({ id: 'update-route-zip', source: 'local-zip', update_available: false }),
+    ]);
+
+    await writeFile(archivePath, makeZip('update-route-zip', '1.1.0', 'second archive'));
+    const available = await call<{ updates: Array<{ id: string; source: string; display_version: string; update_available: boolean }> }>('GET', '/api/v1/plugins/updates');
+    expect(available.body.data.updates).toEqual([
+      expect.objectContaining({ id: 'update-route-zip', source: 'local-zip', display_version: '1.1.0', update_available: true }),
+    ]);
+    expect((await call<{ version: string }>('GET', '/api/v1/plugins/update-route-zip')).body.data.version).toBe('1.0.0');
+    const updated = await call<{ version: string; enabled: boolean }>('POST', '/api/v1/plugins', { source: archivePath });
+    expect(updated.body.data).toMatchObject({ version: '1.1.0', enabled: true });
+    const afterUpdate = await call<{ updates: Array<{ id: string; update_available: boolean }> }>('GET', '/api/v1/plugins/updates');
+    expect(afterUpdate.body.data.updates).toEqual([
+      expect.objectContaining({ id: 'update-route-zip', update_available: false }),
+    ]);
+    expect((await call('POST', '/api/v1/plugins/update-route-zip:remove')).body.code).toBe(0);
+    await call('POST', '/api/v1/plugins/trash/clear');
+  });
+
   it('returns installed and marketplace capability details without installing', async () => {
     type CapabilityDetails = {
       skills: Array<{ name: string; display_name?: string; description?: string }>;
@@ -895,7 +969,7 @@ describe('server-v2 /api/v1 plugins', () => {
     const cuSource = await makePluginDir(expectedCuId, '0.5.4');
     const blockedInstall = await call('POST', '/api/v1/plugins', { source: cuSource });
     expect(blockedInstall.body.code).not.toBe(0);
-    expect(blockedInstall.body.msg).toContain('built into Kimi Code Solo');
+    expect(blockedInstall.body.msg).toContain('built into Kimi Code Light');
     const after = await call<{
       entries: Array<{ id: string; installed?: { version?: string } }>;
     }>('GET', '/api/v1/plugins/marketplace');

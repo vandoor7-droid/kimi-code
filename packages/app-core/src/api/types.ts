@@ -1195,6 +1195,23 @@ export interface AppExperimentalConfig {
   desktop?: Record<string, boolean>;
 }
 
+export interface AppWebSearchEngineToggle {
+  enabled?: boolean;
+}
+
+export interface AppWebSearchConfig {
+  free?: {
+    enabled?: boolean;
+    engines?: Record<string, AppWebSearchEngineToggle>;
+  };
+  keyed?: {
+    engines?: Record<string, AppWebSearchEngineToggle>;
+  };
+  official?: { enabled?: boolean };
+  allowPaidFallback?: boolean;
+  order?: string[];
+}
+
 export interface AppConfig {
   providers: Record<string, AppConfigProvider>;
   defaultProvider?: string;
@@ -1221,6 +1238,7 @@ export interface AppConfig {
   permission?: unknown;
   hooks?: unknown[];
   services?: unknown;
+  webSearch?: AppWebSearchConfig;
   mergeAllAvailableSkills?: boolean;
   extraSkillDirs?: string[];
   loopControl?: unknown;
@@ -1312,6 +1330,21 @@ export interface AppPluginSummary {
   origin: AppPluginOrigin;
   installedAt: string;
   catalogId?: string;
+}
+
+export interface AppPluginUpdateStatus {
+  id: string;
+  source: AppPluginSource;
+  current?: { kind: 'branch' | 'tag' | 'sha'; value: string };
+  latest: { kind: 'branch' | 'tag' | 'sha'; value: string };
+  displayVersion: string;
+  updateAvailable: boolean;
+}
+
+export interface AppPluginReloadSummary {
+  added: string[];
+  removed: string[];
+  errors: Array<{ id: string; message: string }>;
 }
 
 export interface AppPluginSkillInfo {
@@ -1624,10 +1657,10 @@ export interface KimiWebApi {
   installPlugin(input: string | { source: string; expectedDigest?: string } | { marketplaceId: string; expectedVersion?: string; expectedSha256?: string; marketplaceSource?: string }): Promise<AppPluginSummary>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<{ ok: true }>;
   removePlugin(pluginId: string): Promise<{ ok: true }>;
-  /** Toggle one MCP server declared by an installed third-party plugin. */
   setPluginMcpServerEnabled(pluginId: string, serverName: string, enabled: boolean): Promise<{ ok: true }>;
-  /** Permanently empty the recoverable plugin trash; returns how many copies were removed. */
   clearPluginTrash(): Promise<{ removed: number }>;
+  reloadPlugins(): Promise<AppPluginReloadSummary>;
+  checkPluginUpdates(): Promise<AppPluginUpdateStatus[]>;
   getMcpAuthStatuses(options?: { cwd?: string }): Promise<AppMcpAuthStatus[]>;
   inspectMcpAuthStatuses(locators: AppMcpServerLocator[], options?: { cwd?: string }): Promise<AppMcpAuthStatus[]>;
   beginMcpAuth(locator: AppMcpServerLocator, options?: { cwd?: string }): Promise<AppMcpAuthBeginResult>;

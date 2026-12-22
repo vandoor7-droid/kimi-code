@@ -8,7 +8,12 @@ import {
   SegmentedControl,
   Spinner,
 } from '@moonshot-ai/app-ui';
-import { PLUGIN_TRASH_ROW_ID, usePlugins } from '@moonshot-ai/app-client/composables';
+import {
+  PLUGIN_RELOAD_ROW_ID,
+  PLUGIN_TRASH_ROW_ID,
+  PLUGIN_UPDATES_ROW_ID,
+  usePlugins,
+} from '@moonshot-ai/app-client/composables';
 import { connectEventsIfNeeded } from '@moonshot-ai/app-client/client';
 import { hostsStore } from '@moonshot-ai/app-client/stores';
 import ConfirmDialog from '../dialogs/ConfirmDialog.vue';
@@ -26,6 +31,8 @@ const {
   state,
   rows,
   refresh,
+  reloadPlugins,
+  checkForUpdates,
   clearRowErrors,
   busyKey,
   clearTrash,
@@ -56,6 +63,18 @@ const clearTrashOpen = ref(false);
 const clearTrashNotice = ref<string>();
 const clearTrashBusy = computed(() => state.busy[busyKey(PLUGIN_TRASH_ROW_ID, 'trash')] === true);
 const clearTrashError = computed(() => pluginErrorMessage(state.rowErrors[PLUGIN_TRASH_ROW_ID], t));
+const reloadBusy = computed(() => state.busy[busyKey(PLUGIN_RELOAD_ROW_ID, 'reload')] === true);
+const updatesBusy = computed(() => state.busy[busyKey(PLUGIN_UPDATES_ROW_ID, 'updates')] === true);
+const reloadError = computed(() => state.rowErrors[PLUGIN_RELOAD_ROW_ID]);
+const updatesError = computed(() => state.rowErrors[PLUGIN_UPDATES_ROW_ID]);
+const reloadNotice = ref<string>();
+const updatesNotice = computed(() => {
+  const result = state.updateCheck;
+  if (result === undefined) return undefined;
+  return result.tracked === 0
+    ? t('settings.plugins.updatesNone')
+    : t('settings.plugins.updatesChecked', { count: result.available });
+});
 const panelRef = ref<HTMLElement | null>(null);
 
 const { selectedRow, openDetails, closeDetails, clearDetails } = usePluginDetails({
@@ -89,6 +108,22 @@ async function confirmClearTrash(): Promise<void> {
   clearTrashNotice.value = removed > 0
     ? t('settings.plugins.clearTrashDone', { count: removed })
     : t('settings.plugins.clearTrashNothing');
+}
+
+async function onReload(): Promise<void> {
+  reloadNotice.value = undefined;
+  const summary = await reloadPlugins();
+  if (summary === undefined) return;
+  reloadNotice.value = summary.errors.length === 0
+    ? t('settings.plugins.reloadDone')
+    : t('settings.plugins.reloadErrors', {
+        count: summary.errors.length,
+        errors: summary.errors.map((entry) => `${entry.id}: ${entry.message}`).join('; '),
+      });
+}
+
+async function onCheckForUpdates(): Promise<void> {
+  await checkForUpdates();
 }
 
 function onCustomInstalled(): void {
@@ -134,6 +169,22 @@ function onCustomInstalled(): void {
           <Button
             v-if="activeView === 'installed'"
             variant="outline"
+            :loading="reloadBusy"
+            @click="onReload"
+          >
+            {{ t('settings.plugins.reload') }}
+          </Button>
+          <Button
+            v-if="activeView === 'installed'"
+            variant="outline"
+            :loading="updatesBusy"
+            @click="onCheckForUpdates"
+          >
+            {{ t('settings.plugins.checkUpdates') }}
+          </Button>
+          <Button
+            v-if="activeView === 'installed'"
+            variant="outline"
             :loading="clearTrashBusy"
             @click="requestClearTrash"
           >
@@ -149,6 +200,10 @@ function onCustomInstalled(): void {
       />
       <p v-if="clearTrashNotice" class="pp-trash-notice" role="status">{{ clearTrashNotice }}</p>
       <p v-else-if="clearTrashError" class="pp-trash-error" role="alert">{{ clearTrashError }}</p>
+      <p v-if="reloadNotice" class="pp-trash-notice" role="status">{{ reloadNotice }}</p>
+      <p v-else-if="reloadError" class="pp-trash-error" role="alert">{{ reloadError }}</p>
+      <p v-if="updatesNotice" class="pp-trash-notice" role="status">{{ updatesNotice }}</p>
+      <p v-else-if="updatesError" class="pp-trash-error" role="alert">{{ updatesError }}</p>
       <div v-if="state.catalogError || state.capabilitiesLoadFailed" class="pp-notice" role="status">
         <span>{{ t('settings.plugins.catalogUnavailable') }}</span>
         <Button variant="secondary" @click="refresh(true)">

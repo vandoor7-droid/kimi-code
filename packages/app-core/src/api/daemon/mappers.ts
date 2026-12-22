@@ -4,6 +4,7 @@ import type {
   AppCapabilityStatus,
   AppCatalogProvider,
   AppConfig,
+  AppWebSearchConfig,
   AppEvent,
   AppHost,
   AppAgentState,
@@ -16,9 +17,11 @@ import type {
   AppPluginInstallOperation,
   AppPluginMarketplaceEntry,
   AppPluginMcpServerInfo,
+  AppPluginReloadSummary,
   AppPluginSkillInfo,
   AppPluginSourceInspection,
   AppPluginSummary,
+  AppPluginUpdateStatus,
   AppProvider,
   AppQueuedInput,
   FsEntry,
@@ -68,9 +71,11 @@ import type {
   WirePluginInstallOperation,
   WirePluginMarketplaceEntry,
   WirePluginMcpServerInfo,
+  WirePluginReloadSummary,
   WirePluginSkillInfo,
   WirePluginSourceInspection,
   WirePluginSummary,
+  WirePluginUpdateStatus,
   WireTaskState,
   WireFsEntry,
   WireImageSource,
@@ -773,6 +778,25 @@ export function toAppPluginSummary(wire: WirePluginSummary): AppPluginSummary {
   };
 }
 
+export function toAppPluginReloadSummary(wire: WirePluginReloadSummary): AppPluginReloadSummary {
+  return {
+    added: [...wire.added],
+    removed: [...wire.removed],
+    errors: wire.errors.map((entry) => ({ id: entry.id, message: entry.message })),
+  };
+}
+
+export function toAppPluginUpdateStatus(wire: WirePluginUpdateStatus): AppPluginUpdateStatus {
+  return {
+    id: wire.id,
+    source: wire.source,
+    current: wire.current === undefined ? undefined : { ...wire.current },
+    latest: { ...wire.latest },
+    displayVersion: wire.display_version,
+    updateAvailable: wire.update_available,
+  };
+}
+
 function toAppPluginSkillInfo(wire: WirePluginSkillInfo): AppPluginSkillInfo {
   return {
     name: wire.name,
@@ -1068,6 +1092,18 @@ export function toAppCatalogProvider(wire: WireCatalogProvider): AppCatalogProvi
   };
 }
 
+function toAppWebSearchConfig(raw: unknown): AppWebSearchConfig | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const value = raw as Record<string, unknown>;
+  return {
+    free: value.free as AppWebSearchConfig['free'],
+    keyed: value.keyed as AppWebSearchConfig['keyed'],
+    official: value.official as AppWebSearchConfig['official'],
+    allowPaidFallback: value.allow_paid_fallback as boolean | undefined,
+    order: value.order as string[] | undefined,
+  };
+}
+
 export function toAppConfig(wire: WireConfig): AppConfig {
   const providers: Record<string, { type: string; baseUrl?: string; defaultModel?: string; hasApiKey: boolean }> = {};
   for (const [id, provider] of Object.entries(wire.providers)) {
@@ -1094,6 +1130,7 @@ export function toAppConfig(wire: WireConfig): AppConfig {
     permission: wire.permission,
     hooks: wire.hooks,
     services: wire.services,
+    webSearch: toAppWebSearchConfig(wire.web_search),
     mergeAllAvailableSkills: wire.merge_all_available_skills,
     extraSkillDirs: wire.extra_skill_dirs,
     loopControl: wire.loop_control,

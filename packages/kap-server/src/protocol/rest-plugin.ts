@@ -186,20 +186,38 @@ export const pluginIdParamSchema = z.object({
 });
 export type PluginIdParam = z.infer<typeof pluginIdParamSchema>;
 
-/** Path parameters for a plugin-owned MCP server sub-toggle. */
 export const pluginMcpServerParamSchema = z.object({
   tail: z.string().min(1),
   server: z.string().min(1),
 });
 
-/** Body for enabling or disabling one plugin-owned MCP server without changing plugin enablement. */
 export const setPluginMcpServerEnabledRequestSchema = z.object({ enabled: z.boolean() }).strict();
 
-/** Result of permanently emptying the plugin trash. */
 export const clearPluginTrashResponseSchema = z.object({ removed: z.number().int().nonnegative() });
 
+export const pluginReloadSummarySchema = z.object({
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  errors: z.array(z.object({ id: z.string(), message: z.string() })),
+});
+export type PluginReloadSummaryWire = z.infer<typeof pluginReloadSummarySchema>;
 
-/** Source inspection input. This reads metadata only and never installs or executes plugin code. */
+export const pluginUpdateStatusSchema = z.object({
+  id: z.string(),
+  source: z.enum(['local-path', 'local-zip', 'zip-url', 'github']),
+  current: z.object({ kind: z.enum(['branch', 'tag', 'sha']), value: z.string() }).optional(),
+  latest: z.object({ kind: z.enum(['branch', 'tag', 'sha']), value: z.string() }),
+  display_version: z.string(),
+  update_available: z.boolean(),
+});
+export type PluginUpdateStatusWire = z.infer<typeof pluginUpdateStatusSchema>;
+
+export const pluginUpdateStatusesResponseSchema = z.object({
+  updates: z.array(pluginUpdateStatusSchema),
+});
+export type PluginUpdateStatusesResponse = z.infer<typeof pluginUpdateStatusesResponseSchema>;
+
+
 export const inspectPluginSourceRequestSchema = z.object({ source: z.string().min(1), locale: z.string().min(1).optional() }).strict();
 export type InspectPluginSourceRequest = z.infer<typeof inspectPluginSourceRequestSchema>;
 

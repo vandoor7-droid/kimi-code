@@ -170,7 +170,17 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-// Feedback and hosted enterprise workspaces are not part of Solo's local third-party plugin/account surface.
+describe('Solo settings entry', () => {
+  it('uses an options trigger rather than a second gear icon', () => {
+    const { el } = mountUserMenu('en');
+    const trigger = el.querySelector<HTMLButtonElement>('.user-menu-trigger');
+    if (!trigger) throw new Error('Missing user menu trigger');
+    expect(trigger.getAttribute('aria-label')).toBe('Options');
+    expect(trigger.querySelector('svg')?.getAttribute('data-icon')).toBe('dots-horizontal');
+    expect(trigger.querySelector('[data-icon="settings"]')).toBeNull();
+  });
+});
+
 describe.skip('UserMenu feedback entry (removed hosted service)', () => {
   it.each([
     ['signed in', 'authenticated'],

@@ -1280,7 +1280,7 @@ describe('Windows taskbar identity', () => {
       appIconPath: 'C:\\Preview\\icon.ico',
       appIconIndex: 0,
       relaunchCommand: '"C:\\Preview\\Kimi Code Preview.exe"',
-      relaunchDisplayName: 'Kimi Code Solo Preview',
+      relaunchDisplayName: 'Kimi Code Light Preview',
     });
   });
   it('uses a separate branded identity for an unpackaged Windows window', () => {
@@ -1305,7 +1305,7 @@ describe('Windows taskbar identity', () => {
       appIconIndex: 0,
       relaunchCommand:
         '"C:\\Program Files\\Electron\\electron.exe" "C:\\repo\\apps\\desktop"',
-      relaunchDisplayName: 'Kimi Code Solo Dev',
+      relaunchDisplayName: 'Kimi Code Light Dev',
     });
   });
 
@@ -1330,7 +1330,7 @@ describe('Windows taskbar identity', () => {
       appIconPath: 'C:\\app\\resources\\build\\icon.ico',
       appIconIndex: 0,
       relaunchCommand: '"C:\\Program Files\\Kimi Code\\Kimi Code.exe"',
-      relaunchDisplayName: 'Kimi Code Solo',
+      relaunchDisplayName: 'Kimi Code Light',
     });
   });
 

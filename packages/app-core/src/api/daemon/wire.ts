@@ -71,6 +71,8 @@ import type {
   pluginSkillInfoSchema,
   pluginSourceInspectionSchema,
   pluginSummarySchema,
+  pluginReloadSummarySchema,
+  pluginUpdateStatusSchema,
   pluginInstallOperationSchema,
   promptSkillActivationSchema,
   promptSteerResultSchema,
@@ -376,6 +378,10 @@ export type WireCapabilityInstallProgress = z.infer<typeof capabilityInstallProg
 export type WireCapabilityStatus = z.infer<typeof capabilityStatusSchema>;
 
 export type WirePluginSummary = z.infer<typeof pluginSummarySchema>;
+
+export type WirePluginReloadSummary = z.infer<typeof pluginReloadSummarySchema>;
+
+export type WirePluginUpdateStatus = z.infer<typeof pluginUpdateStatusSchema>;
 
 export type WirePluginSkillInfo = z.infer<typeof pluginSkillInfoSchema>;
 

@@ -900,6 +900,99 @@ describe('PluginManager', () => {
     github.verify();
   });
 
+  it('checks local-directory updates by source tree digest and ignores missing sources', async () => {
+    const sourceDir = await mkdtemp(join(tmpdir(), 'plugin-local-update-source-'));
+    const installedDir = await mkdtemp(join(tmpdir(), 'plugin-local-update-installed-'));
+    try {
+      const manifest = { name: 'demo', version: '1.0.0' };
+      await writeFile(join(sourceDir, 'kimi.plugin.json'), JSON.stringify(manifest), 'utf8');
+      await writeFile(join(installedDir, 'kimi.plugin.json'), JSON.stringify(manifest), 'utf8');
+      await writeFile(
+        join(home, 'plugins', 'installed.json'),
+        JSON.stringify({
+          version: 1,
+          plugins: [{
+            id: 'demo', root: installedDir, source: 'local-path', origin: 'custom', enabled: true,
+            installedAt: '2026-01-01T00:00:00.000Z', originalSource: sourceDir,
+          }, {
+            id: 'missing-source', root: join(installedDir, 'missing'), source: 'local-path', origin: 'custom', enabled: true,
+            installedAt: '2026-01-01T00:00:00.000Z', originalSource: join(sourceDir, 'removed'),
+          }],
+        }),
+        'utf8',
+      );
+      const manager = new PluginManager({ kimiHomeDir: home });
+      await manager.load();
+
+      await expect(manager.checkUpdates()).resolves.toEqual([
+        expect.objectContaining({ id: 'demo', source: 'local-path', updateAvailable: false, displayVersion: '1.0.0' }),
+      ]);
+      await writeFile(join(sourceDir, 'kimi.plugin.json'), JSON.stringify({ ...manifest, version: '1.1.0' }), 'utf8');
+      const changed = await manager.checkUpdates();
+      expect(changed).toHaveLength(1);
+      expect(changed[0]).toMatchObject({ id: 'demo', source: 'local-path', updateAvailable: true, displayVersion: '1.1.0' });
+      expect(changed[0]?.current?.kind).toBe('sha');
+      expect(changed[0]?.latest.value).not.toBe(changed[0]?.current?.value);
+    } finally {
+      await rm(sourceDir, { recursive: true, force: true });
+      await rm(installedDir, { recursive: true, force: true });
+    }
+  });
+
+  it('checks local and HTTPS ZIP updates by extracted tree digest without installing', async () => {
+    const sourceDir = await mkdtemp(join(tmpdir(), 'plugin-zip-update-source-'));
+    const installedDir = await mkdtemp(join(tmpdir(), 'plugin-zip-update-installed-'));
+    const archiveDir = await mkdtemp(join(tmpdir(), 'plugin-zip-update-archive-'));
+    const zipPath = join(archiveDir, 'plugin.zip');
+    const writeFixture = async (version: string, note: string): Promise<void> => {
+      for (const dir of [sourceDir, installedDir]) {
+        await writeFile(join(dir, 'kimi.plugin.json'), JSON.stringify({ name: 'demo', version }), 'utf8');
+        await writeFile(join(dir, 'asset.txt'), note, 'utf8');
+      }
+    };
+    try {
+      for (const source of ['local-zip', 'zip-url'] as const) {
+        await writeFixture('1.0.0', 'v1');
+        await writeFile(zipPath, await zipDirectory(sourceDir));
+        await writeFile(
+          join(home, 'plugins', 'installed.json'),
+          JSON.stringify({
+            version: 1,
+            plugins: [{
+              id: 'demo', root: installedDir, source, origin: 'custom', enabled: true,
+              installedAt: '2026-01-01T00:00:00.000Z',
+              originalSource: source === 'local-zip' ? zipPath : 'https://example.test/plugin.zip',
+            }],
+          }),
+          'utf8',
+        );
+        if (source === 'zip-url') {
+          vi.stubGlobal('fetch', vi.fn(async () => new Response(await readFile(zipPath), { status: 200 })));
+        }
+        const manager = new PluginManager({ kimiHomeDir: home });
+        await manager.load();
+        await expect(manager.checkUpdates()).resolves.toEqual([
+          expect.objectContaining({ id: 'demo', source, updateAvailable: false, displayVersion: '1.0.0' }),
+        ]);
+        await writeFile(join(sourceDir, 'kimi.plugin.json'), JSON.stringify({ name: 'demo', version: '1.1.0' }), 'utf8');
+        await writeFile(join(sourceDir, 'asset.txt'), 'v2', 'utf8');
+        await writeFile(zipPath, await zipDirectory(sourceDir));
+        const changed = await manager.checkUpdates();
+        expect(changed).toEqual([
+          expect.objectContaining({ id: 'demo', source, updateAvailable: true, displayVersion: '1.1.0' }),
+        ]);
+        expect(changed[0]?.latest.value).not.toBe(changed[0]?.current?.value);
+        expect(manager.get('demo')?.manifest?.version).toBe('1.0.0');
+        vi.unstubAllGlobals();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      await rm(sourceDir, { recursive: true, force: true });
+      await rm(installedDir, { recursive: true, force: true });
+      await rm(archiveDir, { recursive: true, force: true });
+    }
+  });
+
   it('migrates a plugin atomically while preserving legacy state', async () => {
     const legacyRoot = await mkdtemp(join(tmpdir(), 'plugin-legacy-'));
     const fixture = await makeZip('new-plugin', '2.0.0');

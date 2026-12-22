@@ -131,7 +131,9 @@ export function toConfigResponse(
           ? toModelResponses(value)
           : domain === 'services'
             ? toServiceResponses(value)
-            : output;
+            : domain === 'webSearch'
+              ? toWebSearchResponse(value)
+              : output;
   }
   const defaultPermissionMode = resolved['defaultPermissionMode'];
   if (typeof defaultPermissionMode === 'string') {
@@ -158,6 +160,18 @@ interface ProviderLike {
   readonly apiKeyEnv?: unknown;
   readonly oauth?: unknown;
   readonly registry?: unknown;
+}
+
+function toWebSearchResponse(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(toWebSearchResponse);
+  if (isPlainObject(value)) {
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      result[camelToSnake(key)] = toWebSearchResponse(item);
+    }
+    return result;
+  }
+  return value;
 }
 
 function toProviderResponses(

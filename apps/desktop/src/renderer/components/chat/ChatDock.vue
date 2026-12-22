@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ComposerDocumentSnapshot } from '@moonshot-ai/app-composer/model';
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import type { ApprovalBlock, TaskItem, TodoView, TurnAttachment, UIQuestion } from '../../types';
@@ -13,7 +13,10 @@ import { Composer, type ComposerEmits } from '@moonshot-ai/app-components';
 import { GoalPanel } from '@moonshot-ai/app-components';
 import { PlanPanel } from '@moonshot-ai/app-components';
 import { QuestionCard } from '@moonshot-ai/app-components';
-import { CreateDecisionCard, useCreateCardActions } from '@moonshot-ai/app-components';
+import { useCreateCardActions } from '@moonshot-ai/app-components';
+
+// Worktree creation cards are rare session interactions; keep their component and styles off the startup path.
+const CreateDecisionCard = defineAsyncComponent(() => import('@moonshot-ai/app-components/worktree/CreateDecisionCard'));
 import ApprovalCard from './ApprovalCard.vue';
 import { TasksPane } from '@moonshot-ai/app-components';
 import { SubagentGrid } from '@moonshot-ai/app-components';

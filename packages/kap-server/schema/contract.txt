@@ -207,6 +207,7 @@ GET /api/v1/config response 200.data.warnings: array optional
 GET /api/v1/config response 200.data.warnings[].domain: string optional
 GET /api/v1/config response 200.data.warnings[].message: string
 GET /api/v1/config response 200.data.warnings[]: object closed
+GET /api/v1/config response 200.data.web_search: any optional
 GET /api/v1/config response 200.data.yolo: boolean optional
 GET /api/v1/config response 200.data: object
 GET /api/v1/config response 200.data{*}: any optional
@@ -642,6 +643,27 @@ GET /api/v1/plugins/marketplace response 200.msg: string
 GET /api/v1/plugins/marketplace response 200.request_id: string
 GET /api/v1/plugins/marketplace response 200: object closed
 GET /api/v1/plugins/marketplace: operation
+GET /api/v1/plugins/updates response 200: oneOf
+GET /api/v1/plugins/updates response 200<code=0>.code: enum 0
+GET /api/v1/plugins/updates response 200<code=0>.data.updates: array
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].current.kind: enum "branch"|"sha"|"tag"
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].current.value: string
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].current: object closed optional
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].display_version: string
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].id: string
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].latest.kind: enum "branch"|"sha"|"tag"
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].latest.value: string
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].latest: object closed
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].source: enum "github"|"local-path"|"local-zip"|"zip-url"
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[].update_available: boolean
+GET /api/v1/plugins/updates response 200<code=0>.data.updates[]: object closed
+GET /api/v1/plugins/updates response 200<code=0>.data: object closed
+GET /api/v1/plugins/updates response 200<code=0>.details: any optional
+GET /api/v1/plugins/updates response 200<code=0>.msg: string
+GET /api/v1/plugins/updates response 200<code=0>.request_id: string
+GET /api/v1/plugins/updates response 200<code=0>: object closed
+GET /api/v1/plugins/updates response 200<code=40001>: shape a642160a
+GET /api/v1/plugins/updates: operation
 GET /api/v1/plugins/{tail} param path:tail: string minLength=1
 GET /api/v1/plugins/{tail} param query:locale: string minLength=1 optional
 GET /api/v1/plugins/{tail} response 200: oneOf
@@ -1802,6 +1824,7 @@ POST /api/v1/config request.subagent: any optional
 POST /api/v1/config request.telemetry: boolean optional
 POST /api/v1/config request.thinking: any optional
 POST /api/v1/config request.update_channel: enum "canary"|"latest"|"stable" optional
+POST /api/v1/config request.web_search: any optional
 POST /api/v1/config request.yolo: boolean optional
 POST /api/v1/config request: object
 POST /api/v1/config response 200: oneOf
@@ -1847,6 +1870,7 @@ POST /api/v1/config response 200<code=0>.data.warnings: array optional
 POST /api/v1/config response 200<code=0>.data.warnings[].domain: string optional
 POST /api/v1/config response 200<code=0>.data.warnings[].message: string
 POST /api/v1/config response 200<code=0>.data.warnings[]: object closed
+POST /api/v1/config response 200<code=0>.data.web_search: any optional
 POST /api/v1/config response 200<code=0>.data.yolo: boolean optional
 POST /api/v1/config response 200<code=0>.data: object
 POST /api/v1/config response 200<code=0>.data{*}: any optional
@@ -2640,6 +2664,23 @@ POST /api/v1/plugins/preview response 200<code=40934>.msg: string
 POST /api/v1/plugins/preview response 200<code=40934>.request_id: string
 POST /api/v1/plugins/preview response 200<code=40934>: object closed
 POST /api/v1/plugins/preview: operation
+POST /api/v1/plugins/reload response 200: oneOf
+POST /api/v1/plugins/reload response 200<code=0>.code: enum 0
+POST /api/v1/plugins/reload response 200<code=0>.data.added: array
+POST /api/v1/plugins/reload response 200<code=0>.data.added[]: string
+POST /api/v1/plugins/reload response 200<code=0>.data.errors: array
+POST /api/v1/plugins/reload response 200<code=0>.data.errors[].id: string
+POST /api/v1/plugins/reload response 200<code=0>.data.errors[].message: string
+POST /api/v1/plugins/reload response 200<code=0>.data.errors[]: object closed
+POST /api/v1/plugins/reload response 200<code=0>.data.removed: array
+POST /api/v1/plugins/reload response 200<code=0>.data.removed[]: string
+POST /api/v1/plugins/reload response 200<code=0>.data: object closed
+POST /api/v1/plugins/reload response 200<code=0>.details: any optional
+POST /api/v1/plugins/reload response 200<code=0>.msg: string
+POST /api/v1/plugins/reload response 200<code=0>.request_id: string
+POST /api/v1/plugins/reload response 200<code=0>: object closed
+POST /api/v1/plugins/reload response 200<code=40001>: shape a642160a
+POST /api/v1/plugins/reload: operation
 POST /api/v1/plugins/trash/clear response 200.code: enum 0
 POST /api/v1/plugins/trash/clear response 200.data.removed: integer minimum=0 maximum=9007199254740991
 POST /api/v1/plugins/trash/clear response 200.data: object closed
@@ -5017,6 +5058,7 @@ ws server message session_event<config>.config.warnings: array optional
 ws server message session_event<config>.config.warnings[].domain: string optional
 ws server message session_event<config>.config.warnings[].message: string
 ws server message session_event<config>.config.warnings[]: object
+ws server message session_event<config>.config.web_search: any optional
 ws server message session_event<config>.config.yolo: boolean optional
 ws server message session_event<config>.config: object
 ws server message session_event<config>.config{*}: any optional

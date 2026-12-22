@@ -6,6 +6,7 @@ export type SettingsTab =
   | 'agent'
   | 'account'
   | 'providers'
+  | 'webSearch'
   | 'hosts'
   | 'remoteControl'
   | 'worktrees'
@@ -26,6 +27,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
   { id: 'account', labelKey: 'settings.tabs.account', icon: 'user' },
   { id: 'agent', labelKey: 'settings.tabs.agent', icon: 'robot' },
   { id: 'providers', labelKey: 'settings.tabs.providers', icon: 'bolt' },
+  { id: 'webSearch', labelKey: 'settings.tabs.webSearch', icon: 'globe' },
   { id: 'hosts', labelKey: 'settings.tabs.hosts', icon: 'server' },
   { id: 'remoteControl', labelKey: 'settings.tabs.remoteControl', icon: 'device-mobile' },
   { id: 'browser', labelKey: 'settings.tabs.browser', icon: 'browser' },

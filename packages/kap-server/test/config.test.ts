@@ -98,6 +98,30 @@ describe('server-v2 /api/v1/config', () => {
     expect(cfg.yolo).toBe(false);
   });
 
+  it('POST { web_search } round-trips independent switches through GET without exposing credentials', async () => {
+    await boot();
+    const cfg = await patchConfig({
+      web_search: {
+        free: { enabled: true, engines: { bing: { enabled: true }, ddg: { enabled: false } } },
+        keyed: { engines: { exa: { enabled: true } } },
+        official: { enabled: false },
+        allow_paid_fallback: true,
+        order: ['bing', 'exa', 'official'],
+      },
+    });
+    expect((cfg as unknown as Record<string, unknown>)['web_search']).toMatchObject({
+      free: { enabled: true, engines: { bing: { enabled: true }, ddg: { enabled: false } } },
+      keyed: { engines: { exa: { enabled: true } } },
+      official: { enabled: false },
+      allow_paid_fallback: true,
+      order: ['bing', 'exa', 'official'],
+    });
+    const after = await getConfig();
+    expect((after as unknown as Record<string, unknown>)['web_search']).toEqual((cfg as unknown as Record<string, unknown>)['web_search']);
+    const raw = JSON.stringify(after);
+    expect(raw).not.toMatch(/EXA_API_KEY|TAVILY_API_KEY|authorization|api[_-]?key/i);
+  });
+
   it('POST { yolo: true } sets default_permission_mode = yolo and echoes yolo = true', async () => {
     await boot();
     const cfg = await patchConfig({ yolo: true });
