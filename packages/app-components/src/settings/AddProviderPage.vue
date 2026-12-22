@@ -11,8 +11,8 @@ import {
   kimiCodingProviderFor,
   presetCatalogEntry,
   presetDisplayName,
+  LIGHT_PROVIDER_PRESETS,
   PROVIDER_ID_PATTERN,
-  PROVIDER_PRESETS,
   providerDisplayName,
   type ModelRow,
 } from '@moonshot-ai/app-core/lib';
@@ -34,7 +34,7 @@ const { t, te } = useI18n();
 const client = useKimiWebClient();
 
 const source = ref<Source>('preset');
-const presetKey = ref<string>(PROVIDER_PRESETS[0]?.key ?? '');
+const presetKey = ref<string>(LIGHT_PROVIDER_PRESETS[0]?.key ?? '');
 
 function selectSource(next: Source): void {
   source.value = next;
@@ -48,8 +48,8 @@ function selectPreset(key: string): void {
 const presetCatalogItems = computed(() => client.presetCatalogProviders.value);
 const presetCatalogState = computed(() => client.presetCatalogState.value);
 const visiblePresets = computed(() => {
-  if (presetCatalogState.value !== 'ready') return PROVIDER_PRESETS;
-  return PROVIDER_PRESETS.filter(
+  if (presetCatalogState.value !== 'ready') return LIGHT_PROVIDER_PRESETS;
+  return LIGHT_PROVIDER_PRESETS.filter(
     (p) => presetCatalogEntry(p, presetCatalogItems.value) !== undefined,
   );
 });
@@ -60,7 +60,7 @@ watch(visiblePresets, (presets) => {
   else selectSource('manual');
 });
 
-function presetChipName(p: (typeof PROVIDER_PRESETS)[number]): string {
+function presetChipName(p: (typeof LIGHT_PROVIDER_PRESETS)[number]): string {
   return presetDisplayName(p, presetCatalogEntry(p, presetCatalogItems.value), t(p.nameKey));
 }
 

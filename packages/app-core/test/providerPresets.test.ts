@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   catalogNameToProviderId,
+  isOfficialKimiCatalogId,
   kimiCodingProviderFor,
+  LIGHT_PROVIDER_PRESETS,
   matchProviderPreset,
   matchProviderPresetByBaseUrl,
   presetCatalogId,
@@ -194,5 +196,24 @@ describe('kimiCodingProviderFor', () => {
   it('returns null for other catalog ids', () => {
     expect(kimiCodingProviderFor('deepseek')).toBeNull();
     expect(kimiCodingProviderFor('zai-coding-plan')).toBeNull();
+  });
+});
+
+describe('LIGHT_PROVIDER_PRESETS', () => {
+  it('drops every official Kimi catalog id', () => {
+    for (const preset of LIGHT_PROVIDER_PRESETS) {
+      expect(isOfficialKimiCatalogId(preset.catalogId)).toBe(false);
+    }
+  });
+
+  it('keeps the third-party coding plans on offer', () => {
+    const keys = LIGHT_PROVIDER_PRESETS.map((p) => p.key);
+    expect(keys).toEqual(['zai-intl', 'zai-cn', 'deepseek', 'minimax-intl', 'minimax-cn', 'alibaba-intl', 'alibaba-cn']);
+  });
+
+  it('treats the Kimi coding plan ids as official', () => {
+    expect(isOfficialKimiCatalogId('kimi-for-coding')).toBe(true);
+    expect(isOfficialKimiCatalogId('kimi-code-plan-global')).toBe(true);
+    expect(isOfficialKimiCatalogId('deepseek')).toBe(false);
   });
 });

@@ -40,12 +40,7 @@ const managedProvider = computed<AppProvider | undefined>(() =>
   client.providers.value.find((p) => p.id === MANAGED_KIMI_CODE_PROVIDER_ID),
 );
 
-const signedIn = computed(() => client.managedProviderStatus.value === 'authenticated');
 
-const managedModelCount = computed(() => {
-  const p = managedProvider.value;
-  return p === undefined ? 0 : providerModelRows(p, client.config.value?.models).length;
-});
 
 const editingProvider = computed(() => {
   if (view.value.kind !== 'edit') return undefined;
@@ -95,10 +90,6 @@ function onDeleted(): void {
   view.value = { kind: 'list' };
 }
 
-function onManagedRow(): void {
-  if (signedIn.value) navigate({ kind: 'managed' });
-  else emit('login');
-}
 </script>
 
 <template>
@@ -118,22 +109,6 @@ function onManagedRow(): void {
       </div>
 
       <template v-else>
-        <h4 class="pp-group-title">{{ t('providers.groupManaged') }}</h4>
-        <div class="settings-group settings-group-divided">
-          <button type="button" class="pp-row" @click="onManagedRow">
-            <ProviderBrandIcon :id="MANAGED_KIMI_CODE_PROVIDER_ID" size="sm" />
-            <div class="grow">
-              <span class="pp-id">{{ t('providers.kimiSubscription') }}</span>
-              <Badge variant="neutral" size="sm">{{ t('providers.managedBuiltin') }}</Badge>
-              <Badge v-if="signedIn" variant="info" size="sm">{{ t('providers.managedBadge') }}</Badge>
-            </div>
-            <template v-if="signedIn">
-              <span class="pp-count">{{ t('providers.modelCount', { count: managedModelCount }) }}</span>
-              <span class="pp-chev"><Icon name="chevron-right" size="sm" /></span>
-            </template>
-            <span v-else class="pp-login-tag">{{ t('providers.loginAction') }}</span>
-          </button>
-        </div>
 
         <h4 class="pp-group-title">{{ t('providers.groupCustom') }}</h4>
         <div class="settings-group settings-group-divided">

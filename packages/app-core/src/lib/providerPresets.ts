@@ -104,6 +104,14 @@ const KIMI_CODING_ENDPOINTS: Readonly<Record<string, string>> = {
   'kimi-for-coding-global': 'https://api.kimi.ai/coding/v1',
 };
 
+export function isOfficialKimiCatalogId(catalogId: string): boolean {
+  return KIMI_CODING_ENDPOINTS[catalogId] !== undefined;
+}
+
+export const LIGHT_PROVIDER_PRESETS: ProviderPreset[] = PROVIDER_PRESETS.filter(
+  (preset) => !isOfficialKimiCatalogId(preset.catalogId),
+);
+
 export function kimiCodingProviderFor(catalogId: string): { type: 'kimi'; baseUrl: string } | null {
   const baseUrl = KIMI_CODING_ENDPOINTS[catalogId];
   return baseUrl === undefined ? null : { type: 'kimi', baseUrl };
