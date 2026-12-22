@@ -42,7 +42,7 @@ export interface MarketplacePluginInstall {
 
 export interface IPluginMarketplaceService {
   readonly _serviceBrand: undefined;
-  listMarketplace(): Promise<PluginMarketplace>;
+  listMarketplace(marketplaceSource?: string): Promise<PluginMarketplace>;
   isDefaultMarketplace(): Promise<boolean>;
   resolveInstall(
     marketplaceId: string,
@@ -75,8 +75,8 @@ export class PluginMarketplaceService implements IPluginMarketplaceService {
     this.availability = availability ?? new PluginAvailabilityStore(bootstrap.homeDir);
   }
 
-  async listMarketplace(): Promise<PluginMarketplace> {
-    return (await this.load()).marketplace;
+  async listMarketplace(marketplaceSource?: string): Promise<PluginMarketplace> {
+    return (await this.load(marketplaceSource)).marketplace;
   }
 
   async isDefaultMarketplace(): Promise<boolean> {
@@ -124,7 +124,10 @@ export class PluginMarketplaceService implements IPluginMarketplaceService {
       throw catalogChanged(marketplaceId, 'SHA-256', expectedSha256, entry.sha256sum);
     }
     const sourceKind = resolveInstallSource(entry.source).kind;
-    if (sourceKind === 'zip-url' && entry.sha256sum !== undefined && expectedSha256 === undefined) {
+    const digestBoundArchive =
+      sourceKind === 'zip-url' ||
+      (sourceKind === 'local-path' && entry.source.toLowerCase().endsWith('.zip'));
+    if (digestBoundArchive && entry.sha256sum !== undefined && expectedSha256 === undefined) {
       throw new Error2(
         ErrorCodes.VALIDATION_FAILED,
         `Marketplace plugin "${marketplaceId}" installation requires the displayed SHA-256 digest`,
@@ -142,7 +145,7 @@ export class PluginMarketplaceService implements IPluginMarketplaceService {
     return {
       source: entry.source,
       version: entry.version,
-      sha256sum: sourceKind === 'zip-url' ? entry.sha256sum : undefined,
+      sha256sum: digestBoundArchive ? entry.sha256sum : undefined,
       catalogId: entry.id,
       marketplaceSource: pluginAvailabilitySourceKey(marketplace.source),
       origin: 'marketplace',
@@ -154,6 +157,15 @@ export class PluginMarketplaceService implements IPluginMarketplaceService {
   private async load(
     marketplaceSource?: string,
   ): Promise<{ marketplace: PluginMarketplace; context: MarketplaceContext }> {
+    if (marketplaceSource !== undefined && /^http:\/\//i.test(marketplaceSource.trim())) {
+      const hostname = new URL(marketplaceSource.trim()).hostname;
+      if (hostname !== 'localhost' && !/^127\./.test(hostname)) {
+        throw new Error2(
+          ErrorCodes.VALIDATION_FAILED,
+          'Remote plugin indexes require HTTPS. Use a local path or an HTTPS URL.',
+        );
+      }
+    }
     const context =
       marketplaceSource === undefined
         ? await this.context()

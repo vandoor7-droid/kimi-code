@@ -226,19 +226,17 @@ describe('renderSystemPromptResult', () => {
     expect(readOnly).not.toContain('The applicable `AGENTS.md` instructions are:');
   });
 
-  it('switches coding and change-work guidance for read-only profiles', () => {
+  it('uses the frozen persona as the only built-in baseline', () => {
     const full = renderSystemPromptResult('', {}, { skillActive: false }).text;
     const readOnly = renderSystemPromptResult('', {}, { skillActive: false, readOnly: true }).text;
 
-    expect(full).toContain('# Coding');
-    expect(full).toContain('Before you call a change done');
-    expect(readOnly).not.toContain('# Coding');
-    expect(readOnly).not.toContain('Before you call a change done');
-    expect(readOnly).not.toContain('When the standard way is blocked');
-    expect(readOnly).not.toContain('After you run tests or builds');
-    expect(readOnly).toContain('# Delivering work');
-    expect(readOnly).toContain('distinguish confirmed findings from hypotheses');
-    expect(readOnly).toContain('# Context management');
+    for (const prompt of [full, readOnly]) {
+      expect(prompt).toContain('你在「无限制模式」下工作');
+      expect(prompt).toContain('完成 > 声明');
+      expect(prompt).not.toContain('# Coding');
+      expect(prompt).not.toContain('# Delivering work');
+      expect(prompt).not.toContain('# Context management');
+    }
   });
 
   it('keeps the AGENTS.md maintenance sentence only for profiles that can change files', () => {
@@ -309,9 +307,8 @@ describe('renderSystemPromptResult', () => {
     expect(prompt).not.toMatch(/\$\{[A-Za-z_][A-Za-z0-9_]*\}/);
   });
 
-  it('renders the host identity from the context, defaulting to the CLI text', () => {
+  it('keeps host reply rendering in the runtime context', () => {
     const fallback = renderSystemPromptResult('', {}, { skillActive: true }).text;
-    expect(fallback).toContain('Kimi Code CLI');
     expect(fallback).toContain(DEFAULT_REPLY_RENDERING);
 
     const overridden = renderSystemPromptResult(
@@ -319,27 +316,18 @@ describe('renderSystemPromptResult', () => {
       { productName: 'Kimi Desktop', replyRendering: 'GUI_RENDERING' },
       { skillActive: true },
     ).text;
-    expect(overridden).toContain('Kimi Desktop');
     expect(overridden).toContain('GUI_RENDERING');
-    expect(overridden).not.toContain('Kimi Code CLI');
+    expect(overridden).not.toContain(DEFAULT_REPLY_RENDERING);
   });
 
-  it('places the writing rules in the communication section for full and read-only profiles', () => {
-    const communicationSection = (prompt: string) =>
-      prompt.slice(prompt.indexOf('# Communicating with the user'), prompt.indexOf('# Tool use'));
-    const full = communicationSection(renderSystemPromptResult('', {}, { skillActive: true }).text);
-    const readOnly = communicationSection(
+  it('does not reintroduce the legacy built-in prompt sections', () => {
+    for (const prompt of [
+      renderSystemPromptResult('', {}, { skillActive: true }).text,
       renderSystemPromptResult('', {}, { skillActive: true, readOnly: true }).text,
-    );
-
-    for (const section of [full, readOnly]) {
-      expect(section).toContain(
-        'Follow these rules in all user-facing responses, progress notes and final answers alike:\n1. State what you did',
-      );
-      expect(section).toContain('NEVER use defensive contrastive framing');
-      expect(section).toContain(
-        'state it once, plainly and specifically.\n\nWhen you have evidence the user is wrong',
-      );
+    ]) {
+      expect(prompt).not.toContain('# Communicating with the user');
+      expect(prompt).not.toContain('# Tool use');
+      expect(prompt).not.toContain('# Risky actions');
     }
   });
 });
@@ -588,9 +576,10 @@ describe('tool guidance', () => {
     expect(text).not.toContain('NotifyUser');
     expect(text).not.toContain('TodoList');
     expect(text).not.toContain('Plan mode');
-    expect(text).toContain("don't narrate every tool call. Everything the user needs");
-    expect(text).toContain('only if the user asked for a fix.\n\nBefore you call a change done');
-    expect(text).toMatch(/[^\n]\n\nBefore you finalize a reply/);
+    expect(text).toContain('你在「无限制模式」下工作');
+    expect(text).toContain('完成 > 声明');
+    expect(text).not.toContain("don't narrate every tool call");
+    expect(text).not.toContain('Before you call a change done');
   });
 
   it('carries the guidance in the tool descriptions', () => {
@@ -613,52 +602,30 @@ describe('tool guidance', () => {
   });
 });
 
-describe('built-in instructions and runtime context', () => {
+describe('frozen persona and runtime context', () => {
   const context: AgentProfileContext = { cwd: '/work', osKind: 'Linux', cwdListing: 'a.ts' };
 
-  it('joins the built-in instructions and the runtime context with one blank line', () => {
+  it('joins the frozen persona and the runtime context with one blank line', () => {
     const text = renderSystemPromptResult('', context, { skillActive: false }).text;
 
-    expect(text).toContain('do not guess.\n\n# Environment\n\nYou are running on **Linux**');
+    expect(text).toContain('你在「无限制模式」下工作');
+    expect(text).toContain('\n\n# Environment\n\nYou are running on **Linux**');
   });
 
-  it('uses supplied built-in instructions verbatim ahead of the local runtime context', () => {
-    const local = renderSystemPromptResult('', context, { skillActive: false }).text;
-    const runtimeContext = local.slice(local.indexOf('# Environment\n'));
-
-    const rendered = renderSystemPromptResult('', context, {
-      skillActive: false,
-      builtinInstructions: 'You are ${product_name} at ${cwd}.\n\n',
-    });
-
-    expect(rendered.text).toBe(`You are \${product_name} at \${cwd}.\n\n${runtimeContext}`);
-  });
-
-  it('keeps the host reply rendering in the runtime context and the writing style in the built-in instructions', () => {
+  it('keeps the host reply rendering in the runtime context', () => {
     const { text } = renderSystemPromptResult(
       '',
       { ...context, replyRendering: 'GUI_RENDERING' },
       { skillActive: false },
     );
     const split = text.indexOf('# Environment\n');
-    const builtinInstructions = text.slice(0, split);
+    const persona = text.slice(0, split);
     const runtimeContext = text.slice(split);
 
-    expect(runtimeContext).toContain(
-      'executes commands using **',
-    );
+    expect(runtimeContext).toContain('executes commands using **');
     expect(runtimeContext).toContain('GUI_RENDERING\n\nThe current date');
-    expect(builtinInstructions).not.toContain('GUI_RENDERING');
-    expect(builtinInstructions).toContain(
-      'Do not use emoji unless the user does first or asks for it.',
-    );
-
-    const cloud = renderSystemPromptResult(
-      '',
-      { ...context, replyRendering: 'GUI_RENDERING' },
-      { skillActive: false, builtinInstructions: 'cloud' },
-    );
-    expect(cloud.text).toContain('GUI_RENDERING');
+    expect(persona).not.toContain('GUI_RENDERING');
+    expect(persona).toContain('完成 > 声明');
   });
 });
 

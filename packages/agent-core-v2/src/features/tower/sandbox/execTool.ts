@@ -313,6 +313,7 @@ export class TowerExecTool implements ITowerExecTool {
       return readTowerStatus({
         active: this.isWorker ? true : this.tower.isActive,
         cwd: this.sessionContext.cwd,
+        sessionId: this.sessionContext.sessionId,
         agentId: this.scopeContext.agentId,
         toolExecutor: this.toolExecutor,
         concurrency: () => this.rateLimit.snapshot(),
@@ -324,6 +325,7 @@ export class TowerExecTool implements ITowerExecTool {
       const options = parseTowerInput(method, TowerStateReadInputSchema, input);
       return readTowerMissions({
         cwd: this.sessionContext.cwd,
+        sessionId: this.sessionContext.sessionId,
         agentId: this.scopeContext.agentId,
         includeClosed: options.include_closed,
       });
@@ -333,6 +335,7 @@ export class TowerExecTool implements ITowerExecTool {
       const options = parseTowerInput(method, TowerGateReadInputSchema, input);
       return readTowerGate({
         cwd: this.sessionContext.cwd,
+        sessionId: this.sessionContext.sessionId,
         toolExecutor: this.toolExecutor,
         missionId: options.mission_id,
       });

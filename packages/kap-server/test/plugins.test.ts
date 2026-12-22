@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -426,7 +427,7 @@ describe('server-v2 /api/v1 plugins', () => {
       description: 'test plugin',
       short_description: 'test short description',
       long_description: 'test long description',
-      enabled: true,
+      enabled: false,
       origin: 'custom',
       installed_at: expect.any(String),
     });
@@ -436,14 +437,81 @@ describe('server-v2 /api/v1 plugins', () => {
       'GET',
       '/api/v1/plugins',
     );
-    expect(list.body.data.plugins.map((p) => [p.id, p.enabled])).toEqual([['demo-plugin', true]]);
+    expect(list.body.data.plugins.map((p) => [p.id, p.enabled])).toEqual([['demo-plugin', false]]);
 
     expect((await call('POST', '/api/v1/plugins/demo-plugin:disable')).body.code).toBe(0);
     const afterDisable = await call<{ plugins: { enabled: boolean }[] }>('GET', '/api/v1/plugins');
     expect(afterDisable.body.data.plugins[0]?.enabled).toBe(false);
     expect((await call('POST', '/api/v1/plugins/demo-plugin:enable')).body.code).toBe(0);
+    const afterEnable = await call<{ plugins: { enabled: boolean }[] }>('GET', '/api/v1/plugins');
+    expect(afterEnable.body.data.plugins[0]?.enabled).toBe(true);
     expect((await call('POST', '/api/v1/plugins/demo-plugin:remove')).body.code).toBe(0);
     expect((await call<{ plugins: unknown[] }>('GET', '/api/v1/plugins')).body.data.plugins).toEqual([]);
+  });
+
+  it('tracks a plugin install operation over REST with polling, request reuse, conflict rejection, and terminal cancel refusal', async () => {
+    const source = await makePluginDir('operation-route-demo', '1.0.0');
+    const started = await call<{ request_id: string; status: string; started_at: string }>('POST', '/api/v1/plugins/install-operations', { request_id: 'route-op-1', source });
+    expect(started.body.code).toBe(0);
+    expect(started.body.data).toMatchObject({ request_id: 'route-op-1' });
+    let operation: { status: string; stage: string; started_at: string; logs: Array<{ stage: string }>; result?: { id: string; enabled: boolean } } | undefined;
+    for (let index = 0; index < 100; index += 1) {
+      const polled = await call<typeof operation>('GET', '/api/v1/plugins/install-operations/route-op-1');
+      expect(polled.body.code).toBe(0);
+      operation = polled.body.data;
+      if (operation?.status === 'completed' || operation?.status === 'failed') break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(operation?.status).toBe('completed');
+    expect(operation?.result).toMatchObject({ id: 'operation-route-demo', enabled: false });
+    expect(operation?.logs.map((entry) => entry.stage)).toEqual(expect.arrayContaining(['queued', 'resolving', 'verifying', 'activating', 'completed']));
+    const duplicate = await call<{ started_at: string; status: string }>('POST', '/api/v1/plugins/install-operations', { request_id: 'route-op-1', source });
+    expect(duplicate.body.code).toBe(0);
+    expect(duplicate.body.data).toMatchObject({ status: 'completed', started_at: operation?.started_at });
+    const conflict = await call('POST', '/api/v1/plugins/install-operations', { request_id: 'route-op-1', source: source + '-different' });
+    expect(conflict.body.code).toBe(40001);
+    const terminalCancel = await call<{ cancelled: boolean; operation: { status: string } }>('POST', '/api/v1/plugins/install-operations/route-op-1/cancel');
+    expect(terminalCancel.body).toMatchObject({ code: 0, data: { cancelled: false, operation: { status: 'completed' } } });
+    const missing = await call('GET', '/api/v1/plugins/install-operations/missing-operation');
+    expect(missing.body.code).toBe(40419);
+    await call('POST', '/api/v1/plugins/operation-route-demo:remove');
+  });
+
+  it('toggles only a declared plugin MCP server over REST and clears recoverable plugin trash', async () => {
+    await call('POST', '/api/v1/plugins/trash/clear');
+    const source = await makePluginDir('mcp-route-demo', '1.0.0', true);
+    const inspected = await call<{ id: string; version: string; source: string; digest: string; already_installed: boolean; mcp_servers: unknown[] }>('POST', '/api/v1/plugins/inspect', { source, locale: 'en-US' });
+    expect(inspected.body.code).toBe(0);
+    expect(inspected.body.data).toMatchObject({ id: 'mcp-route-demo', version: '1.0.0', source: 'local-path', source_label: 'Local directory', already_installed: false, agent_count: 0, command_count: 0, hook_count: 0, system_prompt_bytes: 0, skill_instructions_bytes: 0 });
+    expect(inspected.body.data.digest).toMatch(/^[0-9a-f]{12}$/);
+    expect(inspected.body.data.mcp_servers).toHaveLength(1);
+    expect((await call<{ plugins: unknown[] }>('GET', '/api/v1/plugins')).body.data.plugins).toEqual([]);
+    const staleInstall = await call('POST', '/api/v1/plugins', { source, expected_digest: '000000000000' });
+    expect(staleInstall.body.code).toBe(40001);
+    expect(staleInstall.body.msg).toContain('changed since inspection');
+    expect((await call<{ plugins: unknown[] }>('GET', '/api/v1/plugins')).body.data.plugins).toEqual([]);
+    const installed = await call<{ enabled: boolean; mcp_server_count: number; enabled_mcp_server_count: number }>('POST', '/api/v1/plugins', { source, expected_digest: inspected.body.data.digest });
+    expect(installed.body.code).toBe(0);
+    expect(installed.body.data).toMatchObject({ enabled: false, mcp_server_count: 1, enabled_mcp_server_count: 1 });
+    expect((await call('POST', '/api/v1/plugins/mcp-route-demo:enable')).body.code).toBe(0);
+    const toggled = await call<{ ok: true }>('POST', '/api/v1/plugins/mcp-route-demo/mcp-servers/demo', { enabled: false });
+    expect(toggled.status).toBe(200);
+    expect(toggled.body).toMatchObject({ code: 0, data: { ok: true } });
+    const detail = await call<{ enabled: boolean; enabled_mcp_server_count: number; mcp_servers: Array<{ name: string; enabled: boolean }> }>('GET', '/api/v1/plugins/mcp-route-demo');
+    expect(detail.body.code).toBe(0);
+    expect(detail.body.data).toMatchObject({ enabled: true, enabled_mcp_server_count: 0 });
+    expect(detail.body.data.mcp_servers.find((server) => server.name === 'demo')?.enabled).toBe(false);
+    const missing = await call('POST', '/api/v1/plugins/mcp-route-demo/mcp-servers/missing', { enabled: false });
+    expect(missing.body.code).toBe(40408);
+    expect(missing.body.msg).toContain('does not declare MCP server');
+    expect((await call('POST', '/api/v1/plugins/mcp-route-demo/mcp-servers/demo', { enabled: true })).body.code).toBe(0);
+    expect((await call('POST', '/api/v1/plugins/mcp-route-demo:remove')).body.code).toBe(0);
+    const firstClear = await call<{ removed: number }>('POST', '/api/v1/plugins/trash/clear');
+    expect(firstClear.body).toMatchObject({ code: 0, data: { removed: 1 } });
+    const secondClear = await call<{ removed: number }>('POST', '/api/v1/plugins/trash/clear');
+    expect(secondClear.body).toMatchObject({ code: 0, data: { removed: 0 } });
+    const list = await call<{ plugins: unknown[] }>('GET', '/api/v1/plugins');
+    expect(list.body.data.plugins).toEqual([]);
   });
 
   it('returns installed and marketplace capability details without installing', async () => {
@@ -732,7 +800,7 @@ describe('server-v2 /api/v1 plugins', () => {
       }>;
     }>('GET', '/api/v1/plugins/marketplace');
     expect(after.body.data.entries.find((entry) => entry.id === 'demo-plugin')).toMatchObject({
-      installed: { version: '1.0.0', enabled: true },
+      installed: { version: '1.0.0', enabled: false },
       update_available: true,
     });
     await call('POST', '/api/v1/plugins/demo-plugin:remove');
@@ -768,7 +836,7 @@ describe('server-v2 /api/v1 plugins', () => {
       }>;
     }>('GET', '/api/v1/plugins/marketplace');
     expect(legacy.body.data.entries.find((entry) => entry.id === 'demo-plugin')).toMatchObject({
-      installed: { version: '1.0.0', enabled: true },
+      installed: { version: '1.0.0', enabled: false },
       update_available: true,
     });
   });
@@ -825,14 +893,15 @@ describe('server-v2 /api/v1 plugins', () => {
     ).toBe('kimi-cu');
 
     const cuSource = await makePluginDir(expectedCuId, '0.5.4');
-    await call('POST', '/api/v1/plugins', { source: cuSource });
+    const blockedInstall = await call('POST', '/api/v1/plugins', { source: cuSource });
+    expect(blockedInstall.body.code).not.toBe(0);
+    expect(blockedInstall.body.msg).toContain('built into Kimi Code Solo');
     const after = await call<{
       entries: Array<{ id: string; installed?: { version?: string } }>;
     }>('GET', '/api/v1/plugins/marketplace');
     expect(
       after.body.data.entries.find((entry) => entry.id === expectedCuId)?.installed?.version,
-    ).toBe('0.5.4');
-    await call('POST', `/api/v1/plugins/${expectedCuId}:remove`);
+    ).not.toBe('0.5.4');
   });
 
   it('maps the canonical WebBridge entry and projects legacy installed state', async () => {
@@ -871,7 +940,7 @@ describe('server-v2 /api/v1 plugins', () => {
     expect(body.data.entries.map((entry) => entry.id)).not.toContain('kimi-webbridge');
     expect(body.data.entries.find((entry) => entry.id === 'kimi-browser-extension')).toMatchObject({
       capability_id: 'kimi-webbridge',
-      installed: { version: '1.0.0', enabled: true },
+      installed: { version: '1.0.0', enabled: false },
       update_available: true,
     });
 
@@ -1162,6 +1231,133 @@ describe('server-v2 /api/v1 plugins', () => {
     );
     expect(archiveRequests().map((request) => `${cdn.origin}${request.path}`)).toEqual([archiveB.url, archiveA.url]);
     await plugins.removePlugin({ id: 'demo-plugin' });
+  });
+
+  it('lists, previews, and installs from an explicit user index source without leaking the default catalog', async () => {
+    const archiveA = publishArchive(cdn, 'demo-a-source.zip', makeZip('demo-plugin', '2.0.0', 'from default catalog A'));
+    const archiveB = publishArchive(cdn, 'demo-b-source.zip', makeZip('demo-plugin', '2.0.0', 'from user index B'));
+    serveCatalog({
+      plugins: [catalogEntry({ source: archiveA.url, sha256sum: archiveA.sha256 })],
+    });
+    const catalogBUrl = `${cdn.baseUrl}/plugins/marketplace`;
+    cdn.pluginMarketplace({
+      plugins: [catalogEntry({ source: archiveB.url, sha256sum: archiveB.sha256 })],
+    });
+
+    const listed = await call<{ entries: Array<{ id: string; source: string; version?: string }> }>(
+      'GET',
+      `/api/v1/plugins/marketplace?source=${encodeURIComponent(catalogBUrl)}`,
+    );
+    expect(listed.body.code).toBe(0);
+    expect(listed.body.data.entries).toHaveLength(1);
+    expect(listed.body.data.entries[0]).toMatchObject({
+      id: 'demo-plugin',
+      version: '2.0.0',
+      source: archiveB.url,
+    });
+
+    const preview = await call<{ skills: unknown[] }>('POST', '/api/v1/plugins/preview', {
+      marketplace_id: 'demo-plugin',
+      expected_version: '2.0.0',
+      expected_sha256: archiveB.sha256,
+      marketplace_source: catalogBUrl,
+    });
+    expect(preview.body.code).toBe(0);
+    expect(Array.isArray(preview.body.data.skills)).toBe(true);
+
+    const installed = await call<{ id: string; origin: string; original_source?: string }>(
+      'POST',
+      '/api/v1/plugins',
+      {
+        marketplace_id: 'demo-plugin',
+        expected_version: '2.0.0',
+        expected_sha256: archiveB.sha256,
+        marketplace_source: catalogBUrl,
+      },
+    );
+    expect(installed.body.code).toBe(0);
+    expect(installed.body.data).toMatchObject({
+      id: 'demo-plugin',
+      origin: 'marketplace',
+      original_source: archiveB.url,
+    });
+    const archivePaths = archiveRequests().map((request) => request.path);
+    expect(archivePaths.some((item) => item.endsWith('/demo-b-source.zip'))).toBe(true);
+    expect(archivePaths.some((item) => item.endsWith('/demo-a-source.zip'))).toBe(false);
+    await call('POST', '/api/v1/plugins/demo-plugin:remove');
+  });
+
+  it('binds a local-index ZIP entry to its declared digest before installing', async () => {
+    const catalogDir = await mkdtemp(join(tmpdir(), 'kimi-local-index-'));
+    createdDirs.push(catalogDir);
+    const archive = makeZip('local-indexed', '1.0.0', 'local indexed plugin');
+    const zipPath = join(catalogDir, 'local-indexed.zip');
+    await writeFile(zipPath, archive);
+    const digest = createHash('sha256').update(archive).digest('hex');
+    const indexFile = join(catalogDir, 'index.json');
+    const writeIndex = async (sha256sum: string) => {
+      await writeFile(indexFile, JSON.stringify({
+        version: '1',
+        plugins: [{
+          id: 'local-indexed',
+          displayName: 'Local Indexed',
+          version: '1.0.0',
+          source: './local-indexed.zip',
+          sha256sum,
+          platforms: ['macos', 'windows', 'linux'],
+          clients: ['desktop', 'cli'],
+        }],
+      }), 'utf8');
+    };
+    await writeIndex('0'.repeat(64));
+    const listed = await call<{ entries: Array<{ id: string; sha256sum?: string; source: string }> }>(
+      'GET',
+      `/api/v1/plugins/marketplace?source=${encodeURIComponent(indexFile)}`,
+    );
+    expect(listed.body.code).toBe(0);
+    expect(listed.body.data.entries).toEqual([
+      expect.objectContaining({ id: 'local-indexed', sha256sum: '0'.repeat(64), source: zipPath }),
+    ]);
+
+    const rejected = await call('POST', '/api/v1/plugins', {
+      marketplace_id: 'local-indexed',
+      expected_version: '1.0.0',
+      expected_sha256: '0'.repeat(64),
+      marketplace_source: indexFile,
+    });
+    expect(rejected.body.code).toBe(40001);
+    expect(rejected.body.msg).toContain('SHA-256 mismatch');
+    const afterReject = await call<{ plugins: unknown[] }>('GET', '/api/v1/plugins');
+    expect(afterReject.body.data.plugins).toEqual([]);
+
+    await writeIndex(digest);
+    const installed = await call<{ id: string; origin: string; source: string; original_source?: string; enabled: boolean }>(
+      'POST',
+      '/api/v1/plugins',
+      {
+        marketplace_id: 'local-indexed',
+        expected_version: '1.0.0',
+        expected_sha256: digest,
+        marketplace_source: indexFile,
+      },
+    );
+    expect(installed.body.code).toBe(0);
+    expect(installed.body.data).toMatchObject({
+      id: 'local-indexed',
+      origin: 'marketplace',
+      source: 'local-zip',
+      original_source: zipPath,
+      enabled: false,
+    });
+    await call('POST', '/api/v1/plugins/local-indexed:remove');
+  });
+
+  it('rejects a non-loopback plain HTTP index before fetching it', async () => {
+    const before = catalogRequests().length;
+    const rejected = await call('GET', `/api/v1/plugins/marketplace?source=${encodeURIComponent('http://example.test/plugins/index.json')}`);
+    expect(rejected.body.code).toBe(40001);
+    expect(rejected.body.msg).toContain('require HTTPS');
+    expect(catalogRequests()).toHaveLength(before);
   });
 
   it('returns catalogChanged before downloading when expectedVersion is stale', async () => {

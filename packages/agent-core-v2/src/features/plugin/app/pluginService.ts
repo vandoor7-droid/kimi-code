@@ -30,13 +30,19 @@ import {
 import {
     IPluginService,
     type GetPluginInfoInput,
+    type InspectPluginSourceInput,
     type InstallPluginInput,
+    type PluginInstallOperation,
+    type PluginInstallOperationStage,
+    type PluginInstallOperationStatus,
+    type PluginInstallOperationLog,
+    type StartPluginInstallInput,
     type PreviewPluginInput,
     type RemovePluginInput,
     type SetPluginEnabledInput,
     type SetPluginMcpServerEnabledInput,
 } from './plugin';
-import { type EnabledPluginSessionStart, type EnabledPluginSystemPrompt, type PluginAgentRoot, type PluginCapabilities, type PluginCommandDef, type PluginInfo, type PluginMcpServerEntry, type PluginMutation, type PluginMutationSummary, type PluginReloadEvent, type PluginSummary, type PluginUpdateStatus, type ReloadSummary, normalizePluginId } from './types';
+import { type EnabledPluginSessionStart, type EnabledPluginSystemPrompt, type PluginAgentRoot, type PluginCapabilities, type PluginCommandDef, type PluginInfo, type PluginSourceInspection, type PluginMcpServerEntry, type PluginMutation, type PluginMutationSummary, type PluginReloadEvent, type PluginSummary, type PluginUpdateStatus, type ReloadSummary, normalizePluginId } from './types';
 
 const KIMI_CODE_BASE_URL_ENV = 'KIMI_CODE_BASE_URL';
 const KIMI_CODE_OAUTH_HOST_ENV = 'KIMI_CODE_OAUTH_HOST';
@@ -84,6 +90,7 @@ export class PluginService extends Service implements IPluginService {
   private loadError: Error | undefined;
   private mutationQueue: Promise<void> = Promise.resolve();
   private readonly mcpSuspensions = new Map<string, number>();
+  private readonly installOperations = new Map<string, PluginInstallOperationState>();
   private readonly onDidReloadEmitter = this._register(new AsyncEmitter<PluginReloadEvent>());
   private readonly onDidMutateEmitter = this._register(new Emitter<PluginMutationSummary>());
 
@@ -156,6 +163,10 @@ export class PluginService extends Service implements IPluginService {
     }
   }
 
+  inspectPluginSource(input: InspectPluginSourceInput): Promise<PluginSourceInspection> {
+    return this.runManagementRead(async () => this.manager.inspectSource(input.source, input.locale));
+  }
+
   installPlugin(
     input: InstallPluginInput,
     resolvedInstall?: ResolvedMarketplacePluginInstallOptions,
@@ -163,7 +174,7 @@ export class PluginService extends Service implements IPluginService {
     return this.runNotifiedMutation(async () => {
       const { record, summary } =
         'source' in input
-          ? await this.manager.installAndReload(input.source, { origin: 'custom' })
+          ? await this.manager.installAndReload(input.source, { origin: 'custom', enableOnInstall: false, expectedDigest: input.expectedDigest })
           : await (async () => {
               const resolved =
                 resolvedInstall?.resolved ??
@@ -190,6 +201,7 @@ export class PluginService extends Service implements IPluginService {
                 );
               }
               return this.manager.installAndReload(resolved.source, {
+                enableOnInstall: false,
                 expectedSha256: resolved.sha256sum,
                 expectedPluginId: resolved.expectedPluginId,
                 origin: resolved.origin,
@@ -210,6 +222,91 @@ export class PluginService extends Service implements IPluginService {
       });
       return { result: info, notification };
     });
+  }
+
+  startPluginInstall(input: StartPluginInstallInput): PluginInstallOperation {
+    const requestId = input.requestId.trim();
+    const source = input.source.trim();
+    if (requestId === '' || source === '') {
+      throw new Error2(ErrorCodes.VALIDATION_FAILED, 'Plugin install requestId and source are required');
+    }
+    const existing = this.installOperations.get(requestId);
+    if (existing !== undefined) {
+      if (existing.source !== source || existing.expectedDigest !== input.expectedDigest) {
+        throw new Error2(ErrorCodes.VALIDATION_FAILED, `Plugin install requestId "${requestId}" was already used for a different request`);
+      }
+      return snapshotPluginInstallOperation(existing);
+    }
+    const now = new Date().toISOString();
+    const state: PluginInstallOperationState = { requestId, source, expectedDigest: input.expectedDigest, status: 'queued', stage: 'queued', logs: [], startedAt: now, activationStarted: false };
+    this.installOperations.set(requestId, state);
+    this.appendInstallLog(state, 'queued', 'Plugin installation queued');
+    while (this.installOperations.size > 50) {
+      const removable = [...this.installOperations.values()].find((item) => isTerminalInstallStatus(item.status));
+      if (removable === undefined) break;
+      this.installOperations.delete(removable.requestId);
+    }
+    const controller = new AbortController();
+    state.cancelController = controller;
+    queueMicrotask(() => { void this.runPluginInstallOperation(state, source, controller); });
+    return snapshotPluginInstallOperation(state);
+  }
+
+  getPluginInstallOperation(requestId: string): PluginInstallOperation | undefined {
+    const state = this.installOperations.get(requestId.trim());
+    return state === undefined ? undefined : snapshotPluginInstallOperation(state);
+  }
+
+  cancelPluginInstall(requestId: string): boolean {
+    const state = this.installOperations.get(requestId.trim());
+    if (state === undefined || isTerminalInstallStatus(state.status)) return false;
+    if (state.activationStarted) return false;
+    if (state.cancelController === undefined) state.cancelController = new AbortController();
+    if (state.cancelController.signal.aborted) return true;
+    state.status = 'cancelling';
+    state.cancelController.abort();
+    if (!isTerminalInstallStage(state.stage)) this.appendInstallLog(state, state.stage, 'Cancellation requested');
+    return true;
+  }
+
+  private async runPluginInstallOperation(state: PluginInstallOperationState, source: string, controller: AbortController): Promise<void> {
+    state.cancelController = controller;
+    const onProgress = (progress: { stage: PluginInstallOperationStage; message: string }): void => {
+      if (isTerminalInstallStatus(state.status)) return;
+      if (progress.stage === 'activating') state.activationStarted = true;
+      state.stage = progress.stage;
+      this.appendInstallLog(state, progress.stage, progress.message);
+    };
+    try {
+      if (controller.signal.aborted) throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, 'Plugin installation cancelled before activation');
+      state.status = 'running';
+      const info = await this.runNotifiedMutation(async () => {
+        const { record, summary } = await this.manager.installAndReload(source, { origin: 'custom', enableOnInstall: false, expectedDigest: state.expectedDigest, signal: controller.signal, onProgress });
+        const installed = this.manager.info(record.id);
+        if (installed === undefined) throw new BugIndicatingError(`Plugin "${record.id}" missing right after install`);
+        const notification = this.notifyReload(summary, { mutation: { kind: 'install', id: record.id } });
+        return { result: installed, notification };
+      });
+      if (isTerminalInstallStatus(state.status)) return;
+      state.status = 'completed';
+      state.stage = 'completed';
+      state.result = info;
+      state.finishedAt = new Date().toISOString();
+      this.appendInstallLog(state, 'completed', 'Plugin installation completed');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const cancelled = controller.signal.aborted || message.includes('installation cancelled');
+      state.status = cancelled ? 'cancelled' : 'failed';
+      state.stage = cancelled ? 'cancelled' : 'failed';
+      state.error = message;
+      state.finishedAt = new Date().toISOString();
+      this.appendInstallLog(state, state.stage, cancelled ? 'Plugin installation cancelled before activation' : 'Plugin installation failed');
+    }
+  }
+
+  private appendInstallLog(state: PluginInstallOperationState, stage: PluginInstallOperationStage, message: string): void {
+    state.logs.push({ at: new Date().toISOString(), stage, message });
+    if (state.logs.length > 100) state.logs.splice(0, state.logs.length - 100);
   }
 
   setPluginEnabled(input: SetPluginEnabledInput): Promise<void> {
@@ -263,6 +360,10 @@ export class PluginService extends Service implements IPluginService {
         });
       }
     }
+  }
+
+  clearTrash(): Promise<number> {
+    return this.runSerializedOperation(async () => this.manager.clearTrash());
   }
 
   reloadPlugins(): Promise<ReloadSummary> {
@@ -354,6 +455,7 @@ export class PluginService extends Service implements IPluginService {
         input.marketplaceId,
         input.expectedVersion,
         input.expectedSha256,
+        input.marketplaceSource,
       );
       if (resolved.sha256sum === undefined) {
         throw new Error2(
@@ -584,4 +686,32 @@ function withManagedKimiPluginEnvOnEntries(
       ? { ...entry, config: { ...entry.config, env: { ...entry.config.env, ...managedEnv } } }
       : entry,
   );
+}
+
+
+interface PluginInstallOperationState {
+  readonly requestId: string;
+  readonly source: string;
+  readonly expectedDigest?: string;
+  status: PluginInstallOperationStatus;
+  stage: PluginInstallOperationStage;
+  readonly logs: PluginInstallOperationLog[];
+  readonly startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  result?: PluginSummary;
+  activationStarted: boolean;
+  cancelController?: AbortController;
+}
+
+function isTerminalInstallStatus(status: PluginInstallOperationStatus): boolean {
+  return status === 'completed' || status === 'failed' || status === 'cancelled';
+}
+
+function isTerminalInstallStage(stage: PluginInstallOperationStage): boolean {
+  return stage === 'completed' || stage === 'failed' || stage === 'cancelled';
+}
+
+function snapshotPluginInstallOperation(state: PluginInstallOperationState): PluginInstallOperation {
+  return { requestId: state.requestId, status: state.status, stage: state.stage, logs: state.logs.map((entry) => ({ ...entry })), startedAt: state.startedAt, finishedAt: state.finishedAt, error: state.error, result: state.result === undefined ? undefined : { ...state.result } };
 }

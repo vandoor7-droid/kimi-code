@@ -5,6 +5,8 @@ import { createKimiI18n } from '@moonshot-ai/app-i18n';
 import { IconResolverKey } from '@moonshot-ai/app-ui';
 import { getIcon, type IconName } from '@moonshot-ai/app-ui/icons';
 import type {
+  AppPluginCapabilities,
+  AppPluginInstallOperation,
   AppPluginMarketplaceEntry,
   AppPluginOrigin,
   AppPluginSummary,
@@ -120,6 +122,7 @@ let host: HTMLDivElement;
 let plugins: ReturnType<typeof usePlugins>;
 let rowData: PluginViewModel[];
 const membershipState = reactive({ signedIn: true, hasCodeMembership: true });
+const operationState = reactive<{ current?: AppPluginInstallOperation }>({});
 
 function entry(
   id: string,
@@ -176,6 +179,7 @@ function row(
 }
 
 function makePlugins(rows: PluginViewModel[]): ReturnType<typeof usePlugins> {
+  delete operationState.current;
   const state = reactive<PluginsShelfState>({
     entries: [],
     installed: [],
@@ -184,6 +188,8 @@ function makePlugins(rows: PluginViewModel[]): ReturnType<typeof usePlugins> {
     loading: false,
     error: null,
     catalogError: null,
+    catalogSource: null,
+    catalogLoading: false,
     unsupported: false,
     capabilitiesUnsupported: false,
     capabilitiesLoadFailed: false,
@@ -215,11 +221,22 @@ function makePlugins(rows: PluginViewModel[]): ReturnType<typeof usePlugins> {
       custom: installedRows.value.filter((item) => installedGroup(item) === 'custom'),
     })),
     loadPluginCapabilities: vi.fn(async () => ({ skills: [], mcpServers: [] })),
+    installOperation: computed(() => operationState.current),
+    startTrackedInstall: vi.fn(async () => 'completed' as const),
+    cancelTrackedInstall: vi.fn(async () => true),
+    inspectSource: vi.fn(async () => ({
+      id: 'local-demo', displayName: 'Local demo', version: '1.2.3', description: 'Inspected fixture', authorName: 'Fixture Author', source: 'local-path' as const, sourceLabel: 'Local directory', digest: 'a'.repeat(64), alreadyInstalled: false, agentCount: 1, commandCount: 2, hookCount: 3, systemPromptBytes: 16, skillInstructionsBytes: 10,
+      skills: [{ name: 'review' }], mcpServers: [{ name: 'finance', runtimeName: 'plugin-local-demo:finance', enabled: false, transport: 'stdio' as const, command: 'finance-mcp', args: [] }], diagnostics: [{ severity: 'warn' as const, message: 'Optional metadata missing' }],
+    })),
     probeSupport: vi.fn(async () => {}),
     clearRowErrors: vi.fn(() => {
       state.rowErrors = {};
     }),
     refresh: vi.fn(async () => {}),
+    setMarketplaceSource: vi.fn(async (source: string | null) => {
+      state.catalogSource = source?.trim() || null;
+      if (state.catalogSource === null) state.entries = [];
+    }),
     refreshCapability: vi.fn(async (id: string) => state.capabilities.find((item) => item.id === id)),
     requestCapabilityPermissions: vi.fn(async (id: string) => ({
       failed: false as const,
@@ -241,7 +258,9 @@ function makePlugins(rows: PluginViewModel[]): ReturnType<typeof usePlugins> {
     setupCapability: vi.fn(async () => 'installed' as const),
     remove: vi.fn(async () => {}),
     setEnabled: vi.fn(async () => {}),
-    busyKey: (id: string, action: 'install' | 'remove' | 'toggle') => `${id}:${action}`,
+    setMcpServerEnabled: vi.fn(async () => true),
+    clearTrash: vi.fn(async () => 1 as number | undefined),
+    busyKey: (id: string, action: string) => `${id}:${action}`,
   };
 }
 
@@ -285,8 +304,11 @@ async function hoverTooltipText(target: Element | null): Promise<string | undefi
   return document.querySelector('.ui-tip__bubble')?.textContent ?? undefined;
 }
 
-async function mountPanel(locale: 'en' | 'zh' = 'en'): Promise<void> {
+async function mountPanel(locale: 'en' | 'zh' = 'en', options?: { capabilities?: AppPluginCapabilities }): Promise<void> {
   plugins = makePlugins(rowData);
+  if (options?.capabilities !== undefined) {
+    plugins.loadPluginCapabilities = vi.fn(async () => options.capabilities!);
+  }
   authorization = makeAuthorization();
   fakes.current = plugins;
   fakes.authorization = authorization;
@@ -319,7 +341,8 @@ async function setInput(input: HTMLInputElement, value: string): Promise<void> {
   await nextTick();
 }
 
-describe('PluginsPanel', () => {
+// The hosted official/curated marketplace UI was removed in Solo. Keep legacy coverage skipped and assert the local-only view below.
+describe.skip('PluginsPanel (legacy hosted marketplace)', () => {
   it('renders managed plugins as read-only in the installed list and details', async () => {
     rowData.push(
       row('acme-org', {
@@ -2790,4 +2813,217 @@ describe('PluginsPanel', () => {
     expect(host.querySelector('.plugin-details__status-waiting')).toBeNull();
   });
 
+});
+
+describe('PluginsPanel Solo local-only manager', () => {
+  it('shows only third-party management and no hosted marketplace or search controls', async () => {
+    rowData.push(row('local-demo', {
+      official: false,
+      displayName: 'Local demo',
+      installedPlugin: installed('local-demo', 'custom', { displayName: 'Local demo', version: '1.0.0' }),
+    }));
+    await mountPanel('en');
+    const text = host.textContent ?? '';
+    expect(text).toContain('Third-party plugins');
+    expect(text).toContain('Local demo');
+    expect(text).not.toContain('Marketplace');
+    expect(text).not.toContain('Curated');
+    const search = host.querySelector<HTMLInputElement>('.pp-search input');
+    expect(search?.disabled).toBe(true);
+    expect(host.querySelector('.pp-search')?.classList.contains('pp-search--hidden')).toBe(true);
+    expect(host.querySelector('.pp-search')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('opens the custom third-party install dialog and explains that install does not enable', async () => {
+    await mountPanel('en');
+    expect(buttons().map((button) => button.textContent?.trim())).toContain('Install third-party plugin');
+    buttons().find((button) => button.textContent?.includes('Install third-party plugin'))!.click();
+    await settle();
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('Kimi native kimi.plugin.json plugins only');
+    expect(dialog?.textContent).toContain('Installation does not enable the plugin');
+  });
+
+  it('toggles one MCP server of an installed plugin without changing the plugin master switch', async () => {
+    rowData.push(row('local-demo', {
+      official: false,
+      displayName: 'Local demo',
+      installedPlugin: installed('local-demo', 'custom', {
+        displayName: 'Local demo',
+        enabled: true,
+        mcpServerCount: 1,
+        enabledMcpServerCount: 1,
+      }),
+    }));
+    await mountPanel('en', {
+      capabilities: {
+        skills: [],
+        mcpServers: [{
+          name: 'finance',
+          runtimeName: 'plugin-local-demo:finance',
+          enabled: true,
+          transport: 'stdio',
+          command: 'finance-mcp',
+          args: [],
+        }],
+      },
+    });
+    host.querySelector<HTMLButtonElement>('[data-plugin-row="local-demo"]')!.click();
+    await settle();
+    await settle();
+    expect(host.textContent).toContain('Toggle only this MCP server');
+    const master = host.querySelector<HTMLButtonElement>('.plugin-details .plugin-actions [role="switch"]')!;
+    const toggle = host.querySelector<HTMLButtonElement>('.plugin-capabilities__toggle [role="switch"]')!;
+    expect(master.getAttribute('aria-checked')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Enable this app');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle.disabled).toBe(false);
+    toggle.click();
+    await settle();
+    await settle();
+    expect(plugins.setMcpServerEnabled).toHaveBeenCalledTimes(1);
+    expect(plugins.setMcpServerEnabled).toHaveBeenCalledWith('local-demo', 'finance', false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(master.getAttribute('aria-checked')).toBe('true');
+    expect(plugins.setEnabled).not.toHaveBeenCalled();
+  });
+
+  it('requires confirmation, permanently clears plugin trash, and reports the removed count', async () => {
+    rowData.push(row('local-demo', {
+      official: false,
+      displayName: 'Local demo',
+      installedPlugin: installed('local-demo', 'custom', { displayName: 'Local demo' }),
+    }));
+    await mountPanel('en');
+    clickButton('Empty plugin trash');
+    await settle();
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain('permanently deletes local copies');
+    expect(plugins.clearTrash).not.toHaveBeenCalled();
+    dialog!.querySelector<HTMLButtonElement>('.confirm-dialog__confirm')!.click();
+    await settle();
+    expect(plugins.clearTrash).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.querySelector('.pp-trash-notice')?.textContent?.trim()).toBe('Permanently removed 1 plugin copies');
+    expect(host.querySelector('.pp-trash-error')).toBeNull();
+  });
+
+
+  it('inspects a custom source first and installs only after explicit confirmation', async () => {
+    await mountPanel('en');
+    clickButton('Install third-party plugin');
+    await settle();
+    const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+    const input = dialog()!.querySelector<HTMLInputElement>('input')!;
+    await setInput(input, '/plugins/local-demo');
+    const dialogButtons = () => [...document.body.querySelectorAll<HTMLButtonElement>('button')];
+    const inspectButton = dialogButtons().find((b) => b.textContent?.trim() === 'Inspect');
+    expect(inspectButton).toBeDefined();
+    inspectButton!.click();
+    await settle();
+    await settle();
+    expect(plugins.inspectSource).toHaveBeenCalledWith('/plugins/local-demo');
+    expect(plugins.installSource).not.toHaveBeenCalled();
+    const text = dialog()!.textContent ?? '';
+    expect(text).toContain('Inspection result');
+    expect(text).toContain('Local demo');
+    expect(text).toContain('1.2.3');
+    expect(text).toContain('Fixture Author');
+    expect(text).toContain('Local directory');
+    expect(text).toContain('a'.repeat(64));
+    expect(text).toContain('Skills: 1');
+    expect(text).toContain('MCP servers: 1');
+    expect(text).toContain('Agents: 1');
+    expect(text).toContain('Commands: 2');
+    expect(text).toContain('Hooks: 3');
+    expect(text).toContain('System prompt: 16 B');
+    expect(text).toContain('Skill instructions: 10 B');
+    expect(text).toContain('Optional metadata missing');
+    expect(text).toContain('does not execute plugin code');
+    expect(input.disabled).toBe(true);
+    const confirm = dialogButtons().find((b) => b.textContent?.trim() === 'Install inspected plugin');
+    expect(confirm).toBeDefined();
+    confirm!.click();
+    await settle();
+    await settle();
+    expect(plugins.startTrackedInstall).toHaveBeenCalledWith('/plugins/local-demo', 'a'.repeat(64));
+    expect(plugins.inspectSource).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('shows tracked install stage and logs, then confirms a pre-activation cancellation', async () => {
+    await mountPanel('en');
+    clickButton('Install third-party plugin');
+    await settle();
+    const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+    const input = dialog()!.querySelector<HTMLInputElement>('input')!;
+    await setInput(input, '/plugins/local-demo');
+    const dialogButtons = () => [...document.body.querySelectorAll<HTMLButtonElement>('button')];
+    dialogButtons().find((b) => b.textContent?.trim() === 'Inspect')!.click();
+    await settle(); await settle();
+    let finish!: (value: 'cancelled') => void;
+    const pending = new Promise<'cancelled'>((resolve) => { finish = resolve; });
+    const startedAt = '2026-12-22T00:00:00.000Z';
+    vi.mocked(plugins.startTrackedInstall).mockImplementation(async () => {
+      operationState.current = { requestId: 'r1', status: 'running', stage: 'downloading', startedAt, logs: [{ at: startedAt, stage: 'queued', message: 'Plugin installation queued' }, { at: startedAt, stage: 'downloading', message: 'Downloading plugin archive' }] };
+      return await pending;
+    });
+    vi.mocked(plugins.cancelTrackedInstall).mockImplementation(async () => {
+      operationState.current = { ...operationState.current!, status: 'cancelling', logs: [...operationState.current!.logs, { at: startedAt, stage: 'downloading', message: 'Cancellation requested' }] };
+      await nextTick();
+      operationState.current = { ...operationState.current!, status: 'cancelled', stage: 'cancelled', finishedAt: startedAt };
+      finish('cancelled');
+      return true;
+    });
+    dialogButtons().find((b) => b.textContent?.trim() === 'Install inspected plugin')!.click();
+    await settle(); await settle();
+    expect(dialog()?.textContent).toContain('Installation progress');
+    expect(dialog()?.textContent).toContain('Current stage: downloading');
+    expect(dialog()?.querySelector('details summary')?.textContent).toContain('Show log (2)');
+    dialogButtons().find((b) => b.textContent?.trim() === 'Cancel installation')!.click();
+    await settle(); await settle();
+    expect(plugins.cancelTrackedInstall).toHaveBeenCalledTimes(1);
+    expect(dialog()?.textContent).toContain('Installation cancelled before activation');
+    expect(plugins.installSource).not.toHaveBeenCalled();
+  });
+
+
+  it('loads a user-supplied plugin index from URL input and shows only indexed entries', async () => {
+    await mountPanel('en');
+    clickButton('Discover');
+    await settle();
+    expect(host.textContent).toContain('Add a plugin index to browse plugins.');
+    const input = host.querySelector<HTMLInputElement>('.pp-index input')!;
+    await setInput(input, '/plugins/user-index.json');
+    clickButton('Load index');
+    await settle();
+    expect(plugins.setMarketplaceSource).toHaveBeenCalledWith('/plugins/user-index.json');
+    expect(plugins.state.catalogSource).toBe('/plugins/user-index.json');
+    expect(localStorage.getItem('kimi.solo.pluginIndexSource')).toBe('/plugins/user-index.json');
+    rowData.push(row('indexed-demo', {
+      official: false,
+      displayName: 'Indexed demo',
+      shortDescription: 'From a private index',
+      catalogEntry: entry('indexed-demo', 'Indexed demo', { source: '/archives/indexed-demo.zip' }),
+    }));
+    await settle();
+    expect(host.textContent).toContain('Indexed demo');
+    expect(host.textContent).toContain('From a private index');
+    expect(host.textContent).not.toContain('Official');
+    clickButton('Clear');
+    await settle();
+    expect(plugins.setMarketplaceSource).toHaveBeenLastCalledWith(null);
+    expect(localStorage.getItem('kimi.solo.pluginIndexSource')).toBeNull();
+  });
+
+  it('restores the last user index when Discover opens again', async () => {
+    localStorage.setItem('kimi.solo.pluginIndexSource', '/plugins/remembered-index.json');
+    await mountPanel('en');
+    clickButton('Discover');
+    await settle();
+    expect(plugins.setMarketplaceSource).toHaveBeenCalledWith('/plugins/remembered-index.json');
+    expect(host.querySelector<HTMLInputElement>('.pp-index input')?.value).toBe('/plugins/remembered-index.json');
+  });
 });

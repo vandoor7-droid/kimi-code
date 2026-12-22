@@ -6,7 +6,6 @@ import {
   resolveTowerRepoRoot,
   TOWER_GIT_CONCURRENCY,
   TowerProtocolError,
-  TowerStore,
   type TowerMission,
   type TowerMissionGateBlock,
   type TowerMissionGateResult,
@@ -15,7 +14,7 @@ import {
   type TowerState,
 } from '#/features/tower/protocol/index';
 
-import { callerName, runningTowerAgentIds } from './support';
+import { callerName, newTowerStoreForSession, runningTowerAgentIds } from './support';
 
 const RECENT_LOG_LINES = 10;
 const SUMMARY_DEATH_WARNING_LIMIT = 10;
@@ -124,6 +123,7 @@ export type TowerStatus =
 export interface ReadTowerStatusInput {
   readonly active: boolean;
   readonly cwd: string;
+  readonly sessionId?: string;
   readonly agentId: string;
   readonly toolExecutor: IAgentToolExecutorService;
   readonly concurrency: () => TowerStatusConcurrency;
@@ -132,7 +132,7 @@ export interface ReadTowerStatusInput {
 }
 
 export async function readTowerStatus(input: ReadTowerStatusInput): Promise<TowerStatus> {
-  const store = new TowerStore(resolveTowerRepoRoot(input.cwd));
+  const store = newTowerStoreForSession(resolveTowerRepoRoot(input.cwd), input.sessionId);
   const initialized = await store.isInitialized();
   if (!initialized) {
     return { active: input.active, initialized: false, stateLost: await store.isStateLost() };
@@ -188,10 +188,11 @@ export async function readTowerStatus(input: ReadTowerStatusInput): Promise<Towe
 
 export async function readTowerMissions(input: {
   readonly cwd: string;
+  readonly sessionId?: string;
   readonly agentId: string;
   readonly includeClosed?: boolean;
 }): Promise<TowerStateView & { readonly caller: string }> {
-  const store = new TowerStore(resolveTowerRepoRoot(input.cwd));
+  const store = newTowerStoreForSession(resolveTowerRepoRoot(input.cwd), input.sessionId);
   const state = await store.load();
   return {
     ...towerStateView(state, input.includeClosed),
@@ -201,6 +202,7 @@ export async function readTowerMissions(input: {
 
 export interface ReadTowerGateInput {
   readonly cwd: string;
+  readonly sessionId?: string;
   readonly toolExecutor: IAgentToolExecutorService;
   readonly missionId?: string;
 }
@@ -208,7 +210,7 @@ export interface ReadTowerGateInput {
 type GateEntry = { readonly missionId: string; readonly branch: string } & TowerMissionGateResult;
 
 export async function readTowerGate(input: ReadTowerGateInput): Promise<GateEntry | readonly GateEntry[]> {
-  const store = new TowerStore(resolveTowerRepoRoot(input.cwd));
+  const store = newTowerStoreForSession(resolveTowerRepoRoot(input.cwd), input.sessionId);
   const state = await store.load();
   const activeAgentIds = runningTowerAgentIds(input.toolExecutor);
   const pending = state.missions.filter(isOpen);

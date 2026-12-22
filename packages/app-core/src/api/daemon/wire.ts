@@ -69,7 +69,9 @@ import type {
   pluginMarketplaceEntrySchema,
   pluginMcpServerInfoSchema,
   pluginSkillInfoSchema,
+  pluginSourceInspectionSchema,
   pluginSummarySchema,
+  pluginInstallOperationSchema,
   promptSkillActivationSchema,
   promptSteerResultSchema,
   promptSubmissionSchema,
@@ -380,6 +382,10 @@ export type WirePluginSkillInfo = z.infer<typeof pluginSkillInfoSchema>;
 export type WirePluginMcpServerInfo = z.infer<typeof pluginMcpServerInfoSchema>;
 
 export type WirePluginCapabilities = z.infer<typeof pluginCapabilitiesSchema>;
+
+export type WirePluginSourceInspection = z.infer<typeof pluginSourceInspectionSchema>;
+
+export type WirePluginInstallOperation = z.infer<typeof pluginInstallOperationSchema>;
 
 export type WirePluginMarketplaceEntry = z.infer<typeof pluginMarketplaceEntrySchema>;
 

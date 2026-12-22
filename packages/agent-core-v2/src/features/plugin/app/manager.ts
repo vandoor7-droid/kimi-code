@@ -1,4 +1,5 @@
-import { cp, mkdir, mkdtemp, realpath, rename, rm, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -34,6 +35,7 @@ import {
   type PluginCommandDef,
   type PluginGithubMetadata,
   type PluginInfo,
+  type PluginInstallProgress,
   type PluginInterface,
   type PluginMcpServerEntry,
   type PluginMcpServerInfo,
@@ -41,6 +43,7 @@ import {
   type PluginSkillInfo,
   type PluginRecord,
   type PluginSource,
+  type PluginSourceInspection,
   type PluginSummary,
   type PluginUpdateStatus,
   type ReloadSummary,
@@ -58,6 +61,8 @@ export interface PluginManagerOptions {
 
 export interface PluginInstallOptions {
   readonly expectedSha256?: string;
+  /** Digest returned by inspectSource. Installation aborts if the resolved source content differs. */
+  readonly expectedDigest?: string;
   readonly expectedPluginId?: string;
   readonly origin?: PluginOrigin;
   readonly catalogId?: string;
@@ -65,6 +70,12 @@ export interface PluginInstallOptions {
   readonly migrateFrom?: string;
   readonly requiredSkill?: string;
   readonly fetchImpl?: typeof fetch;
+  /** Cooperative cancellation; honored before activation begins. */
+  readonly signal?: AbortSignal;
+  /** Receives coarse, user-safe installation stages. Never contains source credentials. */
+  readonly onProgress?: (progress: PluginInstallProgress) => void;
+  /** Explicit opt-out for fresh installs: install only, leave activation to the user. Existing enablement is preserved. */
+  readonly enableOnInstall?: boolean;
 }
 
 export interface PluginInspectionOptions {
@@ -77,6 +88,7 @@ export interface PluginInspectionOptions {
 interface ManagedPluginCopy {
   readonly root: string;
   readonly previousRoot?: string;
+  readonly created?: boolean;
 }
 
 interface RequiredPluginSkill {
@@ -95,6 +107,16 @@ type PluginInspection = Pick<
 >;
 
 const INSPECTION_CACHE_LIMIT = 20;
+
+/** Bundled official plugins in Kimi Code Solo are immutable and hidden from the user plugin manager. */
+const SOLO_BUILTIN_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  'kimi-browser-extension',
+  'kimi-cu-win',
+  'mobile-app-building',
+  'kimi-word',
+  'kimi-excel',
+  'kimi-pdf',
+]);
 
 export class PluginManager {
   private readonly kimiHomeDir: string;
@@ -149,6 +171,13 @@ export class PluginManager {
 
   private assertMutablePlugin(id: string): void {
     const key = normalizePluginId(id);
+    if (SOLO_BUILTIN_PLUGIN_IDS.has(key)) {
+      throw new Error2(
+        ErrorCodes.VALIDATION_FAILED,
+        `Plugin "${key}" is built into Kimi Code Solo and cannot be installed, enabled, disabled, updated, or removed.`,
+        { details: { id: key } },
+      );
+    }
     if (this.managedPlugins().some((descriptor) => descriptor.id === key)) {
       throw new Error2(
         ManagedPolicyErrors.codes.MANAGED_POLICY_BLOCKED,
@@ -242,12 +271,16 @@ export class PluginManager {
     options: PluginInstallOptions,
     reloadAfterInstall: boolean,
   ): Promise<PluginRecord | PluginInstallReloadResult> {
+    throwIfInstallCancelled(options.signal);
+    options.onProgress?.({ stage: 'resolving', message: 'Resolving plugin source' });
     const resolved = resolveInstallSource(source);
+    const localZipArchive =
+      resolved.kind === 'local-path' && path.extname(resolved.path).toLowerCase() === '.zip';
     const migrateFrom =
       options.migrateFrom === undefined ? undefined : normalizePluginId(options.migrateFrom);
     if (migrateFrom !== undefined) this.assertMutablePlugin(migrateFrom);
     const legacy = migrateFrom === undefined ? undefined : this.userRecords.get(migrateFrom);
-    if (options.expectedSha256 !== undefined && resolved.kind !== 'zip-url') {
+    if (options.expectedSha256 !== undefined && resolved.kind !== 'zip-url' && !localZipArchive) {
       throw new Error2(
         ErrorCodes.VALIDATION_FAILED,
         'Marketplace plugin installation requires an HTTP(S) ZIP source',
@@ -265,15 +298,20 @@ export class PluginManager {
     let persisted = false;
 
     try {
-      if (resolved.kind === 'local-path') {
+      let sourceDigest: string | undefined;
+      if (resolved.kind === 'local-path' && path.extname(resolved.path).toLowerCase() !== '.zip') {
+        options.onProgress?.({ stage: 'verifying', message: 'Reading local plugin directory' });
         sourceRoot = await normalizeInstallRoot(resolved.path);
         originalSource = resolved.path;
         sourceType = 'local-path';
       } else {
+        const localZip = resolved.kind === 'local-path';
         originalSource = source.trim();
         sourceType = resolved.kind === 'github' ? 'github' : 'zip-url';
         const zipUrl =
-          resolved.kind === 'github'
+          localZip
+            ? resolved.path
+            : resolved.kind === 'github'
             ? await (async () => {
                 const resolution = await resolveGithubSource(resolved);
                 const installedSha = await installedGithubSha(
@@ -293,18 +331,63 @@ export class PluginManager {
                 return resolution.tarballUrl;
               })()
             : resolved.path;
+        let zipBuffer: Buffer | undefined;
+        if (localZip) {
+          options.onProgress?.({ stage: 'verifying', message: 'Reading local plugin archive' });
+          try {
+            zipBuffer = await readFile(resolved.path);
+          } catch (error) {
+            throw new Error2(ErrorCodes.FS_PATH_NOT_FOUND, `Plugin archive does not exist: ${resolved.path}`, { cause: error, details: { path: resolved.path } });
+          }
+        }
+        if (localZip) sourceType = 'local-zip';
+        if (!localZip) options.onProgress?.({ stage: 'downloading', message: 'Downloading plugin archive' });
         const buffer =
+          zipBuffer ?? (
           options.expectedSha256 === undefined
-            ? await downloadZip(zipUrl, undefined, options.fetchImpl)
+            ? await downloadZip(zipUrl, options.signal, options.fetchImpl)
             : await this.packages.load(zipUrl, {
                 expectedSha256: options.expectedSha256,
                 expectedPluginId: options.expectedPluginId,
                 fetchImpl: options.fetchImpl,
-              });
+              })
+        );
+        throwIfInstallCancelled(options.signal);
+        options.onProgress?.({ stage: 'verifying', message: 'Verifying archive digest' });
+        sourceDigest = createHash('sha256').update(buffer).digest('hex');
+        if (
+          options.expectedSha256 !== undefined &&
+          sourceDigest !== options.expectedSha256.toLowerCase()
+        ) {
+          throw new Error2(
+            ErrorCodes.PLUGIN_LOAD_FAILED,
+            `Plugin archive SHA-256 mismatch: expected ${options.expectedSha256}, got ${sourceDigest}`,
+            {
+              details: {
+                expectedSha256: options.expectedSha256,
+                actualSha256: sourceDigest,
+                expectedPluginId: options.expectedPluginId,
+              },
+            },
+          );
+        }
+        throwIfInstallCancelled(options.signal);
+        options.onProgress?.({ stage: 'extracting', message: 'Extracting plugin archive' });
         zipTmpDir = await mkdtemp(path.join(tmpdir(), 'kimi-plugin-zip-'));
         sourceRoot = await extractZip(buffer, zipTmpDir);
+        throwIfInstallCancelled(options.signal);
       }
 
+      if (sourceDigest === undefined) options.onProgress?.({ stage: 'verifying', message: 'Hashing local plugin directory' });
+      if (options.expectedDigest !== undefined) {
+        const actual = sourceDigest ?? await hashPluginTree(sourceRoot);
+        if (actual !== options.expectedDigest) {
+          throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, 'Plugin source changed since inspection; run inspection again before installing', { details: { expectedDigest: options.expectedDigest, actualDigest: actual } });
+        }
+      }
+
+      throwIfInstallCancelled(options.signal);
+      options.onProgress?.({ stage: 'verifying', message: 'Parsing plugin manifest' });
       const parsed = await parseManifest(sourceRoot);
       if (parsed.manifest === undefined) {
         const msg =
@@ -334,6 +417,7 @@ export class PluginManager {
       }
 
       const id = normalizePluginId(parsed.manifest.name);
+      const existingRootBeforeInstall = this.userRecords.get(id)?.root;
       if (migrateFrom === id) {
         throw new Error2(
           ErrorCodes.VALIDATION_FAILED,
@@ -342,7 +426,15 @@ export class PluginManager {
         );
       }
       this.assertMutablePlugin(id);
-      managedCopy = await copyPluginToManagedRoot(this.kimiHomeDir, id, sourceRoot);
+      throwIfInstallCancelled(options.signal);
+      options.onProgress?.({ stage: 'activating', message: 'Activating plugin files' });
+      managedCopy = await copyPluginToManagedRoot(
+        this.kimiHomeDir,
+        id,
+        sourceRoot,
+        parsed.manifest.version,
+        existingRootBeforeInstall,
+      );
       const normalizedRoot = managedCopy.root;
       const managedParsed = await parseManifest(normalizedRoot);
       const existing = this.userRecords.get(id);
@@ -350,7 +442,7 @@ export class PluginManager {
       const record = await recordFrom({
         id,
         root: normalizedRoot,
-        enabled: existing?.enabled ?? legacy?.enabled ?? true,
+        enabled: existing?.enabled ?? legacy?.enabled ?? options.enableOnInstall !== false,
         installedAt: existing?.installedAt ?? legacy?.installedAt ?? now,
         updatedAt: now,
         originalSource,
@@ -488,11 +580,41 @@ export class PluginManager {
   }
 
   async remove(id: string): Promise<void> {
-    const { key } = this.requireMutableUserRecord(id);
+    const { key, current } = this.requireMutableUserRecord(id);
     const next = new Map(this.userRecords);
     next.delete(key);
-    await this.persist(next);
+    const trashRoot = path.join(this.kimiHomeDir, 'plugins', 'trash');
+    await mkdir(trashRoot, { recursive: true });
+    const trashPath = path.join(trashRoot, `${key}-${Date.now()}`);
+    let movedToTrash = false;
+    try {
+      await rename(current.root, trashPath);
+      movedToTrash = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    try {
+      await this.persist(next);
+    } catch (error) {
+      if (movedToTrash) await rename(trashPath, current.root).catch(() => undefined);
+      throw error;
+    }
     this.userRecords = next;
+  }
+
+  /** Permanently removes staged copies that were moved to the recoverable trash on uninstall/update. */
+  async clearTrash(): Promise<number> {
+    const trashRoot = path.join(this.kimiHomeDir, 'plugins', 'trash');
+    let entries: string[];
+    try {
+      entries = await readdir(trashRoot);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw error;
+    }
+    if (entries.length === 0) return 0;
+    await rm(trashRoot, { recursive: true, force: true });
+    return entries.length;
   }
 
   async checkUpdates(): Promise<readonly PluginUpdateStatus[]> {
@@ -737,6 +859,65 @@ export class PluginManager {
     }
   }
 
+  /** Inspect a custom install source without writing to the plugin store or loading executable code. */
+  async inspectSource(source: string, locale?: string): Promise<PluginSourceInspection> {
+    const resolved = resolveInstallSource(source);
+    let sourceRoot: string;
+    let sourceType: PluginSource;
+    let digest: string;
+    let temporary: string | undefined;
+    let sourceLabel = 'Local directory';
+    let sourceRef: string | undefined;
+    if (resolved.kind === 'local-path' && path.extname(resolved.path).toLowerCase() !== '.zip') {
+      sourceRoot = await normalizeInstallRoot(resolved.path);
+      sourceType = 'local-path';
+      digest = await hashPluginTree(sourceRoot);
+    } else {
+      const localZip = resolved.kind === 'local-path';
+      if (localZip) sourceLabel = 'Local ZIP archive';
+      let buffer: Buffer;
+      if (localZip) {
+        try {
+          buffer = await readFile(resolved.path);
+        } catch (error) {
+          throw new Error2(ErrorCodes.FS_PATH_NOT_FOUND, `Plugin archive does not exist: ${resolved.path}`, { cause: error, details: { path: resolved.path } });
+        }
+      } else {
+      if (resolved.kind === 'github') {
+        const resolution = await resolveGithubSource(resolved);
+        buffer = await downloadZip(resolution.tarballUrl);
+        sourceLabel = `${resolved.owner}/${resolved.repo}`;
+        sourceRef = `${resolution.ref.kind}:${resolution.ref.value}`;
+      } else {
+        buffer = await downloadZip(resolved.path);
+        sourceLabel = new URL(resolved.path).hostname;
+      }
+      }
+      digest = createHash('sha256').update(buffer).digest('hex');
+      sourceType = localZip ? 'local-zip' : resolved.kind === 'github' ? 'github' : 'zip-url';
+      temporary = await mkdtemp(path.join(tmpdir(), 'kimi-plugin-source-inspect-'));
+      sourceRoot = await extractZip(buffer, temporary);
+    }
+    try {
+      const parsed = await parseManifest(sourceRoot);
+      if (parsed.manifest === undefined) {
+        const msg = parsed.diagnostics.find((d) => d.severity === 'error')?.message ?? 'no manifest';
+        throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, `Cannot inspect plugin source: ${msg}`, { details: { sourceType } });
+      }
+      const id = normalizePluginId(parsed.manifest.name);
+      this.assertMutablePlugin(id);
+      const record = await recordFrom({ id, root: sourceRoot, enabled: false, installedAt: new Date(0).toISOString(), source: sourceType, origin: 'custom', parsed, discoverSkills: this.discoverSkills });
+      if (record.state === 'error' || record.manifest === undefined) {
+        throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, `Plugin "${id}" has an invalid manifest`, { details: { pluginId: id, diagnostics: record.diagnostics } });
+      }
+      const summary = recordToSummary(record);
+      const manifest = record.manifest;
+      return { id, displayName: summary.displayName, version: manifest.version, description: manifest.description, authorName: manifest.author?.name, homepage: manifest.homepage, license: manifest.license, source: sourceType, sourceLabel, sourceRef, digest, alreadyInstalled: this.userRecords.has(id) || this.managedRecords.has(id), agentCount: manifest.agents?.length ?? 0, commandCount: manifest.commands?.length ?? 0, hookCount: manifest.hooks?.length ?? 0, systemPromptBytes: Buffer.byteLength(manifest.systemPrompt ?? '', 'utf8'), skillInstructionsBytes: Buffer.byteLength(manifest.skillInstructions ?? '', 'utf8'), skills: pluginSkillsInfo(record, locale), mcpServers: pluginMcpServersInfo(record, locale), diagnostics: record.diagnostics };
+    } finally {
+      if (temporary !== undefined) await rm(temporary, { recursive: true, force: true });
+    }
+  }
+
   private async inspectArchive(
     source: string,
     options: PluginInspectionOptions,
@@ -841,6 +1022,12 @@ export class PluginManager {
       requiredSkill,
       discoverSkills: this.discoverSkills,
     });
+  }
+}
+
+function throwIfInstallCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) {
+    throw new Error2(ErrorCodes.PLUGIN_LOAD_FAILED, 'Plugin installation cancelled before activation', { details: { cancelled: true } });
   }
 }
 
@@ -954,40 +1141,71 @@ async function copyPluginToManagedRoot(
   kimiHomeDir: string,
   id: string,
   sourceRoot: string,
+  version?: string,
+  existingRoot?: string,
 ): Promise<ManagedPluginCopy> {
-  const managedRoot = path.join(kimiHomeDir, 'plugins', 'managed', id);
-  const managedDir = path.dirname(managedRoot);
-  await mkdir(managedDir, { recursive: true });
-  const stagingRoot = await mkdtemp(path.join(managedDir, `${id}-`));
-  const previousRoot = `${stagingRoot}-previous`;
-  let movedPreviousRoot = false;
+  // Each content-addressed version lives at plugins/managed/<id>/<version>-<digest>.
+  // Older versions stay untouched until the new record is persisted and reloaded, so failure can roll back cleanly.
+  const pluginDir = path.join(kimiHomeDir, 'plugins', 'managed', id);
+  await mkdir(pluginDir, { recursive: true });
+  const safeVersion = (version ?? 'unversioned').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'unversioned';
+  const digest = await hashPluginTree(sourceRoot);
+  const managedRoot = path.join(pluginDir, `${safeVersion}-${digest}`);
+  let exists = true;
+  try {
+    await stat(managedRoot);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    exists = false;
+  }
+  if (exists) {
+    return { root: await realpath(managedRoot), created: false };
+  }
+  const stagingRoot = await mkdtemp(path.join(pluginDir, '.staging-'));
   let published = false;
   try {
     await cp(sourceRoot, stagingRoot, { recursive: true });
-    try {
-      await rename(managedRoot, previousRoot);
-      movedPreviousRoot = true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
     await rename(stagingRoot, managedRoot);
     published = true;
     return {
       root: await realpath(managedRoot),
-      previousRoot: movedPreviousRoot ? previousRoot : undefined,
+      previousRoot:
+        existingRoot !== undefined &&
+        existingRoot !== managedRoot &&
+        !managedRoot.startsWith(`${existingRoot}${path.sep}`)
+          ? existingRoot
+          : undefined,
+      created: true,
     };
   } catch (error) {
     await rm(published ? managedRoot : stagingRoot, { recursive: true, force: true });
-    if (movedPreviousRoot) await rename(previousRoot, managedRoot);
     throw error;
   }
 }
 
 async function rollbackManagedPluginCopy(copy: ManagedPluginCopy): Promise<void> {
-  await rm(copy.root, { recursive: true, force: true });
-  if (copy.previousRoot !== undefined) {
-    await rename(copy.previousRoot, copy.root);
-  }
+  if (copy.created !== false) await rm(copy.root, { recursive: true, force: true });
+}
+
+async function hashPluginTree(root: string): Promise<string> {
+  const hash = createHash('sha256');
+  const walk = async (dir: string, relative: string): Promise<void> => {
+    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const childRel = relative === '' ? entry.name : `${relative}/${entry.name}`;
+      const childAbs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        hash.update(`d:${childRel}\0`);
+        await walk(childAbs, childRel);
+      } else if (entry.isFile()) {
+        hash.update(`f:${childRel}\0`);
+        hash.update(await readFile(childAbs));
+        hash.update('\0');
+      }
+    }
+  };
+  await walk(root, '');
+  return hash.digest('hex').slice(0, 12);
 }
 
 async function recordFrom(input: {

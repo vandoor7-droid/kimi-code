@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -200,6 +200,9 @@ describe('PluginService (plugin boundary)', () => {
       const svc = host.app.accessor.get(IPluginService);
       await svc.installPlugin({ source: root });
       await svc.installPlugin({ source: other });
+      expect(svc.enabledPluginIds()).toEqual([]);
+      await svc.setPluginEnabled({ id: 'cu-test', enabled: true });
+      await svc.setPluginEnabled({ id: 'other-test', enabled: true });
       const before = await svc.enabledMcpServers();
       const snapshots: string[][] = [];
       const listener = svc.onDidReload((event) => {
@@ -539,6 +542,9 @@ describe('PluginService (plugin boundary)', () => {
     try {
       const svc = host.app.accessor.get(IPluginService);
       await svc.installPlugin({ source: pluginRoot });
+      expect(svc.enabledPluginIds()).toEqual([]);
+      await svc.setPluginEnabled({ id: 'toggle-demo', enabled: true });
+      events.length = 0;
       expect(svc.enabledPluginIds()).toEqual(['toggle-demo']);
       writeInstalled.mockRejectedValueOnce(new Error('persist failed'));
       await expect(svc.setPluginEnabled({ id: 'toggle-demo', enabled: false })).rejects.toThrow(
@@ -1010,9 +1016,10 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'demo', enabled: true });
 
       const servers = await svc.enabledMcpServers();
-      const managedRoot = path.join(home, 'plugins', 'managed', 'demo');
+      const managedRoot = (await svc.getPluginInfo({ id: 'demo' })).root;
       expect(servers['plugin-demo:finance']).toEqual(
         expect.objectContaining({
           env: expect.objectContaining({
@@ -1052,10 +1059,11 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'demo', enabled: true });
       await svc.setPluginMcpServerEnabled({ id: 'demo', server: 'finance', enabled: false });
 
       const entries = await svc.mcpServerEntries();
-      const managedRoot = await realpath(path.join(home, 'plugins', 'managed', 'demo'));
+      const managedRoot = (await svc.getPluginInfo({ id: 'demo' })).root;
       const finance = entries.find((entry) => entry.name === 'plugin-demo:finance');
       expect(finance).toEqual(expect.objectContaining({ pluginId: 'demo', serverName: 'finance' }));
       expect(finance?.config).toEqual(
@@ -1100,6 +1108,7 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'ready-demo', enabled: true });
 
       const servers = svc.enabledMcpServers();
       await readyAccessed.promise;
@@ -1145,6 +1154,7 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'demo', enabled: true });
 
       const servers = await svc.enabledMcpServers();
       expect(servers['plugin-demo:finance']).toEqual(
@@ -1184,6 +1194,7 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'demo', enabled: true });
 
       const servers = await svc.enabledMcpServers();
       expect(servers['plugin-demo:finance']).toEqual(
@@ -1222,6 +1233,7 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'demo', enabled: true });
 
       const servers = await svc.enabledMcpServers();
       expect(servers['plugin-demo:finance']).toEqual(
@@ -1245,6 +1257,7 @@ describe('PluginService (plugin boundary)', () => {
       });
       createdDirs.push(pluginRoot);
       await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'demo', enabled: true });
 
       const servers = await svc.enabledMcpServers();
       const env = (servers['plugin-demo:finance'] as { env?: Record<string, string> }).env ?? {};
@@ -1255,4 +1268,268 @@ describe('PluginService (plugin boundary)', () => {
       host.dispose();
     }
   });
+
+  it('clears only recoverable plugin trash and reports how many copies were permanently removed', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const removeRoot = await makePluginDir('trash-demo', { version: '1.0.0' });
+      const keepRoot = await makePluginDir('keep-demo', { version: '1.0.0' });
+      createdDirs.push(removeRoot, keepRoot);
+      await svc.installPlugin({ source: removeRoot });
+      await svc.installPlugin({ source: keepRoot });
+      const kept = await svc.getPluginInfo({ id: 'keep-demo' });
+      const removable = await svc.getPluginInfo({ id: 'trash-demo' });
+      await svc.removePlugin({ id: 'trash-demo' });
+      const trashRoot = path.join(home, 'plugins', 'trash');
+      const staged = await readdir(trashRoot);
+      expect(staged).toHaveLength(1);
+      expect(staged[0]).toContain('trash-demo-');
+      await expect(stat(removable.root)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(svc.clearTrash()).resolves.toBe(1);
+      await expect(stat(trashRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+      expect((await svc.listPlugins()).map((plugin) => plugin.id)).toEqual(['keep-demo']);
+      await expect(stat(kept.root)).resolves.toMatchObject({});
+      await expect(svc.clearTrash()).resolves.toBe(0);
+      expect(cancelAuthorization).not.toHaveBeenCalled();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  it('rejects an unknown MCP server name without changing enablement of declared servers', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const pluginRoot = await makePluginDir('mcp-demo', {
+        mcpServers: {
+          finance: { command: 'finance-mcp' },
+          docs: { url: 'https://example.test/mcp' },
+        },
+      });
+      createdDirs.push(pluginRoot);
+      await svc.installPlugin({ source: pluginRoot });
+      await svc.setPluginEnabled({ id: 'mcp-demo', enabled: true });
+      const before = await svc.getPluginInfo({ id: 'mcp-demo' });
+      expect(before.enabledMcpServerCount).toBe(2);
+      await expect(
+        svc.setPluginMcpServerEnabled({ id: 'mcp-demo', server: 'missing', enabled: false }),
+      ).rejects.toMatchObject({ code: 'mcp.server_not_found' });
+      const after = await svc.getPluginInfo({ id: 'mcp-demo' });
+      expect(after.enabled).toBe(true);
+      expect(after.enabledMcpServerCount).toBe(2);
+      expect(after.mcpServers.every((server) => server.enabled)).toBe(true);
+    } finally {
+      host.dispose();
+    }
+  });
+
+
+  it('inspects a local plugin source without installing files, writing the ledger, or enabling it', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const root = await makePluginDir('inspect-demo', { version: '2.4.1', description: 'Inspection fixture', author: { name: 'Fixture Author' }, license: 'MIT', systemPrompt: 'Review carefully', skillInstructions: 'Be precise', mcpServers: { finance: { command: 'finance-mcp' } } });
+      createdDirs.push(root);
+      const result = await svc.inspectPluginSource({ source: root, locale: 'en-US' });
+      expect(result).toMatchObject({ id: 'inspect-demo', version: '2.4.1', description: 'Inspection fixture', authorName: 'Fixture Author', license: 'MIT', source: 'local-path', sourceLabel: 'Local directory', alreadyInstalled: false, agentCount: 0, commandCount: 0, hookCount: 0, systemPromptBytes: 16, skillInstructionsBytes: 10 });
+      expect(result.digest).toMatch(/^[0-9a-f]{12}$/);
+      expect(result.mcpServers.map((server) => server.name)).toEqual(['finance']);
+      expect(result.diagnostics).toEqual([]);
+      expect(writeInstalled).not.toHaveBeenCalled();
+      await expect(readFile(path.join(home, 'plugins', 'installed.json'), 'utf8')).resolves.toBe(JSON.stringify({ version: 1, plugins: [] }));
+      await expect(stat(path.join(home, 'plugins', 'managed'))).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(svc.enabledPluginIds()).toEqual([]);
+      await svc.installPlugin({ source: root, expectedDigest: result.digest });
+      expect(await svc.listPlugins()).toEqual([expect.objectContaining({ id: 'inspect-demo', enabled: false })]);
+      await writeFile(path.join(root, 'changed-after-inspection.txt'), 'changed', 'utf8');
+      await expect(svc.installPlugin({ source: root, expectedDigest: result.digest })).rejects.toMatchObject({ code: 'plugin.load_failed' });
+      expect(await svc.listPlugins()).toEqual([expect.objectContaining({ id: 'inspect-demo', enabled: false })]);
+    } finally { host.dispose(); }
+  });
+
+
+  it('inspects a local ZIP, rejects a replaced archive digest, then installs the inspected archive disabled', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const original = await makePluginDir('zip-local-demo', { version: '1.2.3', description: 'Original archive', mcpServers: { finance: { command: 'finance-mcp' } } });
+      const replacement = await makePluginDir('zip-local-demo', { version: '1.2.3', description: 'Replaced archive' });
+      const archives = await mkdtemp(path.join(tmpdir(), 'local-plugin-zip-'));
+      createdDirs.push(original, replacement, archives);
+      const archivePath = path.join(archives, 'zip-local-demo.zip');
+      const originalBuffer = Buffer.from(await zipDirectory(original));
+      const replacementBuffer = Buffer.from(await zipDirectory(replacement));
+      await writeFile(archivePath, originalBuffer);
+      const inspected = await svc.inspectPluginSource({ source: archivePath });
+      expect(inspected).toMatchObject({ id: 'zip-local-demo', version: '1.2.3', source: 'local-zip', sourceLabel: 'Local ZIP archive', alreadyInstalled: false });
+      expect(inspected.digest).toBe(createHash('sha256').update(originalBuffer).digest('hex'));
+      expect(inspected.mcpServers.map((server) => server.name)).toEqual(['finance']);
+      await writeFile(archivePath, replacementBuffer);
+      await expect(svc.installPlugin({ source: archivePath, expectedDigest: inspected.digest })).rejects.toThrow('changed since inspection');
+      expect(await svc.listPlugins()).toEqual([]);
+      await writeFile(archivePath, originalBuffer);
+      const installed = await svc.installPlugin({ source: archivePath, expectedDigest: inspected.digest });
+      expect(installed).toMatchObject({ id: 'zip-local-demo', source: 'local-zip', enabled: false });
+      expect((await svc.getPluginInfo({ id: 'zip-local-demo' })).description).toBe('Original archive');
+    } finally { host.dispose(); }
+  });
+
+
+  it('inspects remote archives with sanitized provenance and resolved GitHub references', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    const originalFetch = globalThis.fetch;
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const root = await makePluginDir('remote-inspect-demo', { version: '3.0.0', systemPrompt: 'Check inputs', skillInstructions: 'Stay local' });
+      createdDirs.push(root);
+      const buffer = Buffer.from(await zipDirectory(root));
+      const expectedDigest = createHash('sha256').update(buffer).digest('hex');
+      const fetchMock = vi.fn(async (_input: unknown, _init?: unknown) => new Response(buffer, { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
+      const remote = await svc.inspectPluginSource({ source: 'https://user:secret@example.test:8443/plugins/demo.zip?token=topsecret#fragment' });
+      expect(remote).toMatchObject({ id: 'remote-inspect-demo', version: '3.0.0', source: 'zip-url', sourceLabel: 'example.test', digest: expectedDigest, systemPromptBytes: 12, skillInstructionsBytes: 10 });
+      expect(remote.sourceRef).toBeUndefined();
+      const serialized = JSON.stringify(remote);
+      expect(serialized).not.toContain('secret');
+      expect(serialized).not.toContain('example.test:8443');
+      expect(serialized).not.toContain('/plugins/demo.zip');
+      expect(fetchMock).toHaveBeenCalledWith('https://user:secret@example.test:8443/plugins/demo.zip?token=topsecret#fragment', expect.anything());
+      const github = await svc.inspectPluginSource({ source: 'https://github.com/acme/remote-demo/tree/v1.2.3' });
+      expect(github).toMatchObject({ id: 'remote-inspect-demo', source: 'github', sourceLabel: 'acme/remote-demo', sourceRef: 'branch:v1.2.3', digest: expectedDigest });
+      expect(String(fetchMock.mock.calls[1]?.[0])).toBe('https://codeload.github.com/acme/remote-demo/zip/v1.2.3');
+      expect(writeInstalled).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+      host.dispose();
+    }
+  });
+
+
+  it('tracks install stages by requestId, reuses duplicate requests, and rejects conflicting reuse', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const root = await makePluginDir('operation-demo', { version: '1.0.0' });
+      createdDirs.push(root);
+      const started = svc.startPluginInstall({ requestId: 'req-ok', source: root });
+      expect(started).toMatchObject({ requestId: 'req-ok', status: 'queued', stage: 'queued' });
+      const duplicate = svc.startPluginInstall({ requestId: 'req-ok', source: root });
+      expect(duplicate.startedAt).toBe(started.startedAt);
+      expect(() => svc.startPluginInstall({ requestId: 'req-ok', source: root + '-other' })).toThrow('already used for a different request');
+      await vi.waitFor(() => expect(svc.getPluginInstallOperation('req-ok')?.status).toBe('completed'), { timeout: 5000 });
+      const completed = svc.getPluginInstallOperation('req-ok')!;
+      expect(completed.result).toMatchObject({ id: 'operation-demo', enabled: false });
+      expect(completed.finishedAt).toBeDefined();
+      expect(completed.error).toBeUndefined();
+      expect(completed.logs.map((entry) => entry.stage)).toEqual(expect.arrayContaining(['queued', 'resolving', 'verifying', 'activating', 'completed']));
+      expect(completed.logs.every((entry) => !entry.message.includes(root))).toBe(true);
+      expect((await svc.listPlugins()).filter((plugin) => plugin.id === 'operation-demo')).toHaveLength(1);
+      expect(svc.startPluginInstall({ requestId: 'req-ok', source: root }).status).toBe('completed');
+      expect(svc.cancelPluginInstall('req-ok')).toBe(false);
+    } finally { host.dispose(); }
+  });
+
+  it('cancels a queued or downloading install before activation and leaves no installed record', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    const originalFetch = globalThis.fetch;
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const queued = svc.startPluginInstall({ requestId: 'req-queued', source: 'https://example.test/queued.zip' });
+      expect(queued.status).toBe('queued');
+      expect(svc.cancelPluginInstall('req-queued')).toBe(true);
+      await vi.waitFor(() => expect(svc.getPluginInstallOperation('req-queued')?.status).toBe('cancelled'), { timeout: 5000 });
+      expect(svc.getPluginInstallOperation('req-queued')?.error).toContain('cancelled before activation');
+      const fetchStarted = deferred<void>();
+      const fetchMock = vi.fn((_input: unknown, init?: { signal?: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+        fetchStarted.resolve(undefined);
+        init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      svc.startPluginInstall({ requestId: 'req-download', source: 'https://example.test/slow.zip' });
+      await fetchStarted.promise;
+      await vi.waitFor(() => expect(svc.getPluginInstallOperation('req-download')?.stage).toBe('downloading'), { timeout: 5000 });
+      expect(svc.getPluginInstallOperation('req-download')?.status).toBe('running');
+      expect(svc.cancelPluginInstall('req-download')).toBe(true);
+      expect(svc.getPluginInstallOperation('req-download')?.status).toBe('cancelling');
+      await vi.waitFor(() => expect(svc.getPluginInstallOperation('req-download')?.status).toBe('cancelled'), { timeout: 5000 });
+      expect(svc.getPluginInstallOperation('req-download')?.logs.at(-1)?.message).toContain('cancelled before activation');
+      expect(await svc.listPlugins()).toEqual([]);
+      expect(writeInstalled).not.toHaveBeenCalled();
+    } finally { globalThis.fetch = originalFetch; host.dispose(); }
+  });
+
+
+  it('reports nonzero Agents, Commands, and Hooks counts without executing hook commands', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const root = await makePluginDir('declared-capabilities-demo', { version: '1.0.0', agents: ['./agents'], commands: ['./commands'], hooks: [{ event: 'PreToolUse', matcher: '*', command: 'echo hook-ran > hook-marker.txt' }] });
+      createdDirs.push(root);
+      await mkdir(path.join(root, 'agents'));
+      await writeFile(path.join(root, 'agents', 'AGENTS.md'), '# Agent instructions\n');
+      await mkdir(path.join(root, 'commands'));
+      await writeFile(path.join(root, 'commands', 'hello.md'), '# Hello\n');
+      const inspected = await svc.inspectPluginSource({ source: root });
+      expect(inspected).toMatchObject({ id: 'declared-capabilities-demo', agentCount: 1, commandCount: 1, hookCount: 1 });
+      expect(inspected.skills).toEqual([]);
+      expect(inspected.mcpServers).toEqual([]);
+      await expect(stat(path.join(root, 'hook-marker.txt'))).rejects.toThrow();
+      expect(writeInstalled).not.toHaveBeenCalled();
+    } finally { host.dispose(); }
+  });
+
+
+  it('refuses cancellation after activation starts and still completes the install', async () => {
+    const home = await makeHome();
+    await writeValidInstalledFile(home);
+    const host = makeHost(home);
+    try {
+      const svc = host.app.accessor.get(IPluginService);
+      const root = await makePluginDir('activation-lock-demo', { version: '1.0.0' });
+      createdDirs.push(root);
+      const manager = (svc as unknown as { manager: { installAndReload: (...args: any[]) => Promise<any> } }).manager;
+      const original = manager.installAndReload.bind(manager);
+      const reachedActivation = deferred<void>();
+      const releaseActivation = deferred<void>();
+      let seenStage = '';
+      manager.installAndReload = async (source: string, options: any) => {
+        options.onProgress?.({ stage: 'activating', message: 'Activating plugin files' });
+        seenStage = svc.getPluginInstallOperation('req-activating')?.stage ?? '';
+        reachedActivation.resolve(undefined);
+        await releaseActivation.promise;
+        return original(source, { ...options, onProgress: undefined });
+      };
+      svc.startPluginInstall({ requestId: 'req-activating', source: root });
+      await reachedActivation.promise;
+      expect(seenStage).toBe('activating');
+      expect(svc.getPluginInstallOperation('req-activating')?.status).toBe('running');
+      expect(svc.cancelPluginInstall('req-activating')).toBe(false);
+      expect(svc.getPluginInstallOperation('req-activating')?.status).toBe('running');
+      expect(svc.getPluginInstallOperation('req-activating')?.stage).toBe('activating');
+      releaseActivation.resolve(undefined);
+      await vi.waitFor(() => expect(svc.getPluginInstallOperation('req-activating')?.status).toBe('completed'), { timeout: 5000 });
+      const operation = svc.getPluginInstallOperation('req-activating');
+      expect(operation?.result).toMatchObject({ id: 'activation-lock-demo', enabled: false });
+      expect(operation?.logs.some((entry) => entry.message.includes('Cancellation requested'))).toBe(false);
+      expect((await svc.listPlugins()).some((plugin) => plugin.id === 'activation-lock-demo' && plugin.enabled === false)).toBe(true);
+    } finally { host.dispose(); }
+  });
+
 });

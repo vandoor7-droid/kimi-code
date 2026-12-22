@@ -10,7 +10,6 @@ import { installUncaughtErrorNotice } from './uncaught-error-notice';
 import { IPC } from '../ipc/ipc-channels';
 import { registerRendererProtocol } from './protocol';
 import { connect, rendererDistRoot, closeServerHandle, killServerChildProcessesSync, recoverServerHosts, shutdownServerTelemetry } from '../server/connect';
-import { prepareSessionContinue } from '../server/session-continue';
 import { screenLocale, type ScreenAction } from './screens';
 import { getColorScheme } from './ui-state';
 import { stopShellEnvProbe } from '../system/shell-env';
@@ -26,13 +25,13 @@ import { destroyBrowserView } from '../browser/browser-view';
 import { killAllTerminals, waitForTerminalExits } from '../terminal/manager';
 import { scheduleBrowserReceiptPruning } from '../browser/browser-receipts';
 import { initScreenshot, shutdownScreenshot } from '../screenshot/controller';
-import { initAutoUpdater } from '../release/updater';
-import { isCanaryVersion, isPreviewVersion, windowsAppId } from '../release/release-channel';
+// Solo build: updater is intentionally not initialized.
+import { isCanaryVersion, windowsAppId } from '../release/release-channel';
 import { parseLaunchArgs } from '../shell/jump-list';
 import { handleDeepLink, extractDeepLink, registerDeepLinkScheme } from './deep-link';
 import { trackDesktopEvent } from '../diagnostics/track';
 import { finalizeWindowLifecycle } from '../window/window-lifecycle';
-import { confirmUpdateRestart, shouldBlockQuit } from './quit-confirm';
+import { shouldBlockQuit } from './quit-confirm';
 import { relaunchDesktop } from './relaunch';
 import { applyPreventSleepOnLaunch, restorePreventSleepBeforeQuit } from '../system/prevent-lid-sleep';
 
@@ -319,13 +318,7 @@ export function main(): void {
         },
       });
     }
-    if (!isPreviewVersion(app.getVersion())) {
-      initAutoUpdater({
-        confirmRestart: () => confirmUpdateRestart(getMainWindow()),
-        prepareSessionContinue,
-        beforeRestart: closeServerHandle,
-      });
-    }
+    // Solo build: frozen, no automatic update initialization.
     const startupDeepLink = process.platform === 'darwin' ? undefined : extractDeepLink(process.argv);
     if (startupDeepLink !== undefined) {
       routeDeepLink(startupDeepLink);

@@ -1,0 +1,78 @@
+{
+  "name": "mobile-app-building",
+  "version": "0.5.5",
+  "description": "原生 iOS、Android 和微信小程序开发与交付；验证核心流程与实际输入，有限排障后使用原生预览。",
+  "keywords": [
+    "ios",
+    "android",
+    "apk",
+    "ipa",
+    "swiftui",
+    "kotlin",
+    "wechat",
+    "miniprogram",
+    "小程序",
+    "移动端"
+  ],
+  "author": "Moonshot AI",
+  "homepage": "https://www.kimi.com/",
+  "license": "MIT",
+  "skills": "./skills/",
+  "systemPrompt": "平台门禁：用户提出小程序开发需求但未明确平台，且现有项目也无法确认时，先询问目标平台；确认前不要加载平台开发 skill、检查开发工具或写代码。不能凭本机安装的工具或插件已有的 skill 推断平台。平台明确后再加载对应 skill；创建或修改可见界面与交互时加载 app-ui-theme。原生需求不改做网页；只报告实际验证结果。",
+  "skillInstructions": "平台明确后按对应 skill 开发原生项目。缺少环境时展示 checklist，继续交付源码，仅暂缓相关构建和预览；配置后复查并继续未完成的任务。保留用户项目、设备和数据，只报告实际验证结果。环境检查与预览流程按 skill 的引用按需读取。",
+  "interface": {
+    "hostKind": "local",
+    "defaultLocale": "zh-CN",
+    "locales": "./locales/",
+    "displayName": "移动端应用开发",
+    "shortDescription": "iOS、安卓与微信小程序开发",
+    "longDescription": "支持本地 macOS 和 Windows，开发和修改原生 iOS、安卓 App 与微信小程序。iOS 需要 macOS 与完整 Xcode；安卓和微信按本地工具、设备及账号条件构建和验证。优先交付 Xcode 工程、APK 或小程序源码，完成核心流程与文本输入验证；浏览器无法可靠输入时使用同一任务原生窗口，有限排障后仍可交付原生结果。微信浏览器镜像仅支持合格的 macOS 开发者工具，Windows 使用原生 IDE。未指定平台的新需求先确认。",
+    "developerName": "Moonshot AI",
+    "websiteURL": "https://www.kimi.com/",
+    "iconUrl": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/mobile-app-building/c3915a9aab6a9848.png",
+    "category": "DEVELOPER",
+    "tryPrompts": [
+      "帮我做一个 iOS 记账 App",
+      "帮我做一个原生安卓番茄钟 App",
+      "帮我做一个微信打卡小程序"
+    ],
+    "skillOverrides": {
+      "ios-app-building": {
+        "displayName": "iOS 应用构建",
+        "description": "SwiftUI 原生 iOS 开发与交付指引；本地构建、Xcode 模拟器验证需要 macOS 与完整 Xcode。"
+      },
+      "android-app-building": {
+        "displayName": "安卓应用构建",
+        "description": "原生 Kotlin/Gradle 安卓开发，真机与模拟器安装验证，APK 交付。"
+      },
+      "wechat-miniprogram-building": {
+        "displayName": "微信小程序构建",
+        "description": "开发原生微信小程序并检查编译，在 IDE 或真机可用时验证，具备所需凭据时支持真机预览或发布。仅用于明确指定微信平台或已有微信项目的需求；平台未明确时先确认，再加载此 skill。"
+      },
+      "ios-app-intents": {
+        "displayName": "iOS App Intents",
+        "description": "为 iOS App 添加 App Intents/快捷指令/Siri/Spotlight/小组件等系统入口集成。"
+      },
+      "app-ui-theme": {
+        "displayName": "App 界面主题",
+        "description": "结合用户需求、现有设计与平台惯例设计 App 界面，并检查实际渲染及交互。"
+      },
+      "ios-debug": {
+        "displayName": "iOS 症状排查",
+        "description": "测量与排查 iOS 内存和性能问题；有 OOM 或 jetsam 证据时分析相关崩溃。"
+      },
+      "mobile-app-preview": {
+        "displayName": "移动 App 模拟器预览",
+        "description": "在本地浏览器中交互预览已验证运行的 iOS Simulator 或 Android Emulator App；对应构建产物可用时提供下载。"
+      }
+    },
+    "brandColor": {
+      "light": "#1783FF",
+      "dark": "#1783FF"
+    },
+    "platforms": [
+      "macos",
+      "windows"
+    ]
+  }
+}

@@ -107,7 +107,6 @@ async function boot(
   opts: {
     deferPages?: boolean;
     sessionIds?: string[];
-    promptPrediction?: boolean;
     loadFailures?: Record<string, { code: string; msg: string }>;
   } = {},
 ) {
@@ -152,7 +151,7 @@ async function boot(
       capabilities: {},
       openInApps: [],
       dangerousBypassAuth: false,
-      experimentalFlags: opts.promptPrediction === true ? { prompt_prediction: true } : {},
+      experimentalFlags: {},
       backend: 'v2' as const,
     })),
     getConfig: vi.fn(async () => ({ providers: {}, defaultModel: 'model-1' })),
@@ -183,8 +182,7 @@ async function boot(
     listSkills,
     listSkillsForWorkspace: vi.fn(async () => []),
     generateSessionTitle,
-    predictNextPrompt: vi.fn(async () => null),
-    cancelPromptPrediction: vi.fn(async () => true),
+    generateSessionTitle,
     getFileUrl: (fileId: string) => `file:${fileId}`,
     connectEvents: vi.fn((next: KimiEventHandlers) => {
       handlers = next;
@@ -205,7 +203,7 @@ async function boot(
   const frame = (sid: string, next: ConversationFrame) => handlers!.onConversation?.(sid, 'main', next);
   const agentStatus = (sid: string, status: AppAgentState['status'] | 'compacting', extra: Partial<AppAgentState> = {}) =>
     handlers!.onAgentState?.(sid, 'main', status === 'compacting' ? agentState('idle', { ...extra, compacting: true }) : agentState(status, extra));
-  const turnId = (ordinal: number): string => opts.promptPrediction === true ? `t_${ordinal}` : `t${ordinal}`;
+  const turnId = (ordinal: number): string => `t${ordinal}`;
   const header = (
     ordinal: number,
     outcome?: ConversationOutcome,
@@ -776,204 +774,6 @@ describe('conversation events in the client', () => {
 
     h.endTurn('s1', 0);
     await vi.waitFor(() => expect(h.client.working.value).toBe(false));
-  });
-
-  it('reads the main turn state and drives the prompt prediction lifecycle after a normal turn', async () => {
-    vi.stubGlobal('document', {
-      visibilityState: 'visible',
-      hasFocus: () => true,
-      addEventListener: vi.fn(),
-      title: '',
-    });
-    const h = await boot({ promptPrediction: true });
-    clientApiMock['updateSession'] = vi.fn(async () => ({ id: 's1' }));
-    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-    const predict = clientApiMock['predictNextPrompt'] as ReturnType<typeof vi.fn>;
-    const cancel = clientApiMock['cancelPromptPrediction'] as ReturnType<typeof vi.fn>;
-    h.event('s1', { type: 'sessionWorkChanged', sessionId: 's1', busy: true, mainTurnActive: true });
-    expect(h.client.turnActive.value).toBe(true);
-    expect(h.client.activity.value).toBe('running');
-
-    h.agentStatus('s1', 'idle');
-    expect(h.client.turnActive.value).toBe(false);
-    expect(h.client.activity.value).toBe('idle');
-
-    h.agentStatus('s1', 'running');
-    expect(h.client.working.value).toBe(true);
-
-    expect(h.client.promptPredictionHasTurn.value).toBe(false);
-    predict.mockResolvedValueOnce('next step');
-    h.startTurn('s1', 0, 'msg_remote', 'work');
-    h.endTurn('s1', 0);
-    await vi.waitFor(() => expect(h.client.promptPrediction.value?.text).toBe('next step'));
-    expect(h.client.promptPredictionHasTurn.value).toBe(true);
-    expect(predict).toHaveBeenCalledWith('s1', {
-      predictionId: expect.any(String),
-      expectedTurnId: 0,
-    });
-    const { modeStore } = await import('../src/stores/mode');
-    modeStore().setPlanMode(true);
-    expect(h.client.promptPrediction.value).toBeNull();
-    expect(h.client.acceptPromptPrediction('tab')).toBeNull();
-    modeStore().setPlanMode(false);
-    await vi.waitFor(() => expect(h.client.promptPrediction.value?.text).toBe('next step'));
-    expect(h.client.acceptPromptPrediction('tab')).toBe('next step');
-    expect(h.client.promptPrediction.value).toMatchObject({ accepted: true });
-    h.client.handlePromptPredictionInput();
-    expect(h.client.promptPrediction.value).toMatchObject({ accepted: true });
-    h.client.handlePromptPredictionSubmit('next step edited');
-    expect(h.client.promptPrediction.value).toBeNull();
-
-    let resolvePrediction!: (value: string) => void;
-    const latePrediction = new Promise<string>((resolve) => {
-      resolvePrediction = resolve;
-    });
-    predict.mockReturnValueOnce(latePrediction);
-    h.startTurn('s1', 1, 'msg_next', 'next');
-    h.endTurn('s1', 1);
-    await vi.waitFor(() => expect(predict).toHaveBeenCalledTimes(2));
-    h.client.handlePromptPredictionInput();
-    expect(cancel).not.toHaveBeenCalled();
-    resolvePrediction('late result');
-    await vi.waitFor(() => expect(h.client.promptPrediction.value?.text).toBe('late result'));
-    h.endTurn('s1', 1);
-    expect(predict).toHaveBeenCalledTimes(2);
-
-    const { promptStore } = await import('../src/stores/prompt');
-    promptStore().inFlightBySession['s1'] = true;
-    h.startTurn('s1', 2, 'msg_settle', 'settle');
-    h.endTurn('s1', 2);
-    expect(predict).toHaveBeenCalledTimes(2);
-    promptStore().inFlightBySession['s1'] = false;
-    await vi.waitFor(() => expect(predict).toHaveBeenCalledTimes(3));
-
-    const storage = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => { storage.set(key, value); },
-      removeItem: (key: string) => { storage.delete(key); },
-    });
-    const { draftStorageKey, safeGetString, safeRemove, safeSetString } = await import('@moonshot-ai/app-core/lib');
-    safeSetString(draftStorageKey('s1'), 'draft');
-    expect(safeGetString(draftStorageKey('s1'))).toBe('draft');
-    h.startTurn('s1', 3, 'msg_draft', 'draft');
-    h.endTurn('s1', 3);
-    safeRemove(draftStorageKey('s1'));
-    expect(predict).toHaveBeenCalledTimes(3);
-
-    const staleEndedAt = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString();
-    h.frame('s1', {
-      type: 'turns',
-      turns: [{ ...h.header(4, 'completed', 't_stale_snapshot', { ended_at: staleEndedAt }), items: [] }],
-      has_more: false,
-    });
-    h.frame('s1', { type: 'turn.started', turn: h.header(4, undefined, 't_stale_replay') });
-    h.frame('s1', { type: 'turn.ended', turn: h.header(4, 'completed', 't_stale_replay', { ended_at: staleEndedAt }) });
-    h.agentStatus('s1', 'idle');
-    expect(h.client.acceptPromptPrediction('tab')).toBeNull();
-    await Promise.resolve();
-    expect(predict).toHaveBeenCalledTimes(3);
-    expect(h.client.promptPredictionHasTurn.value).toBe(false);
-
-    const freshSnapshotEndedAt = new Date(Date.now() - 30_000).toISOString();
-    predict.mockResolvedValueOnce('from fresh snapshot');
-    h.frame('s1', {
-      type: 'turns',
-      turns: [{ ...h.header(5, 'completed', 't_fresh_snapshot', { ended_at: freshSnapshotEndedAt }), items: [] }],
-      has_more: false,
-    });
-    await vi.waitFor(() => expect(predict).toHaveBeenCalledTimes(4));
-    expect(predict).toHaveBeenLastCalledWith('s1', {
-      predictionId: expect.any(String),
-      expectedTurnId: 5,
-    });
-    h.frame('s1', { type: 'turn.started', turn: h.header(5, undefined, 't_fresh_snapshot') });
-    h.frame('s1', { type: 'turn.ended', turn: h.header(5, 'completed', 't_fresh_snapshot', { ended_at: freshSnapshotEndedAt }) });
-    h.agentStatus('s1', 'idle');
-    expect(predict).toHaveBeenCalledTimes(4);
-
-    const { createPromptPrediction } = await import('../src/client/promptPrediction');
-    let activeSession = 's1';
-    let emptyInput = true;
-    let resolveFirstSession!: (value: string) => void;
-    const directPredict = vi.fn((sessionId: string) => sessionId === 's1'
-      ? new Promise<string>((resolve) => { resolveFirstSession = resolve; })
-      : Promise.resolve(`${sessionId} result`));
-    const directController = createPromptPrediction({
-      api: () => ({
-        predictNextPrompt: directPredict,
-      }),
-      activeSessionId: () => activeSession,
-      isActiveSession: (sessionId) => sessionId === activeSession,
-      canPredict: (sessionId) => sessionId === activeSession,
-      hasEmptyInput: () => emptyInput,
-    });
-    emptyInput = false;
-    directController.handleTurnEnded('s1', 'first', 0, true);
-    expect(directPredict).not.toHaveBeenCalled();
-    emptyInput = true;
-    expect(directController.accept('tab')).toBeNull();
-    expect(directController.active.value).toBeDefined();
-    resolveFirstSession('first result');
-    await Promise.resolve();
-    await Promise.resolve();
-    directController.handleTurnStarted('s2');
-    directController.handleTurnEnded('s2', 'background', 0, true);
-    expect(directController.suggestion.value).toMatchObject({ text: 'first result' });
-    expect(directPredict).toHaveBeenCalledTimes(1);
-    emptyInput = false;
-    directController.handleInput();
-    expect(directController.suggestion.value).toMatchObject({ text: 'first result', parked: true });
-    emptyInput = true;
-    const parked = directController.suggestion.value;
-    directController.handleInput();
-    expect(directController.suggestion.value).not.toBe(parked);
-    expect(directController.suggestion.value).toMatchObject({ text: 'first result', parked: true });
-    expect(directController.accept('right')).toBe('first result');
-    expect(directController.suggestion.value).toMatchObject({ acceptedRevision: 1 });
-    expect(directController.accept('tab')).toBe('first result');
-    expect(directController.suggestion.value).toMatchObject({ acceptedRevision: 2 });
-    expect(directPredict).toHaveBeenCalledTimes(1);
-    directController.handleSubmit('first result');
-    expect(directController.suggestion.value).toBeNull();
-
-    directController.handleTurnEnded('s1', 'pending', 1, true);
-    emptyInput = false;
-    directController.handleInput();
-    expect(directController.active.value).toMatchObject({ parked: true });
-    emptyInput = true;
-    directController.handleInput();
-    expect(directController.accept('tab')).toBeNull();
-    expect(directController.active.value).toMatchObject({ parked: true, acceptKey: 'tab' });
-    resolveFirstSession('pending result');
-    await vi.waitFor(() => expect(directController.suggestion.value).toMatchObject({ text: 'pending result', accepted: true }));
-    expect(directPredict).toHaveBeenCalledTimes(2);
-    directController.handleSubmit('pending result');
-    expect(directController.suggestion.value).toBeNull();
-
-    activeSession = 's2';
-    directController.handleTurnEnded('s2', 'second', 0, true);
-    directController.refresh();
-    await vi.waitFor(() => expect(directPredict).toHaveBeenCalledTimes(3));
-    expect(directPredict).toHaveBeenNthCalledWith(3, 's2', {
-      predictionId: expect.any(String),
-      expectedTurnId: 0,
-    });
-    directController.handleTurnEnded('s2', 'replacement', 0, true);
-    await vi.waitFor(() => expect(directPredict).toHaveBeenCalledTimes(4));
-    expect(directPredict).toHaveBeenNthCalledWith(4, 's2', {
-      predictionId: expect.any(String),
-      expectedTurnId: 0,
-    });
-    directPredict.mockResolvedValueOnce(null);
-    directController.handleTurnEnded('s2', 'empty', 1, true);
-    await vi.waitFor(() => expect(directPredict).toHaveBeenCalledTimes(5));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(directController.active.value).toBeUndefined();
-    expect(directController.suggestion.value).toBeNull();
-    expect(directController.canAttemptPrediction()).toBe(false);
-    hasFocus.mockRestore();
   });
 
   it('stops the running turn by its opener prompt, else falls back to session cancel', async () => {

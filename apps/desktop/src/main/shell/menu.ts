@@ -1,5 +1,6 @@
 import { app, dialog, Menu, shell, webContents } from 'electron';
 import type { BrowserWindow, MenuItemConstructorOptions } from 'electron';
+import { requestUpdateCheck, UPDATE_CHECK_TIMED_OUT } from '../release/updater';
 
 import { createWindow, sendMenuActionWhenReady, showMainWindow, usesCustomTitleBar, devToolsMode } from '../window/main-window';
 import { getMainWindow, sendToRenderer } from '../window/window-registry';
@@ -9,7 +10,6 @@ import { getTraceRecorder } from '../diagnostics/trace';
 import { exportDiagnostics, openLogsFolder } from '../diagnostics/diagnostics-export';
 import { reportExternalLinkFailure } from './external-links';
 import { refreshServerRegion, serverRegionProfile, whenServerRegionSource } from '../server/region';
-import { requestUpdateCheck, UPDATE_CHECK_TIMED_OUT } from '../release/updater';
 import { trackDesktopEvent } from '../diagnostics/track';
 import { isLinuxNativeTitleBar } from '../app/ui-state';
 import { IPC } from '../ipc/ipc-channels';
@@ -388,14 +388,6 @@ export function menuTemplate(
         },
       },
       {
-        id: 'check-for-updates',
-        label: strings.checkForUpdates,
-        click: () => {
-          void runMenuUpdateCheck();
-        },
-      },
-      { type: 'separator' },
-      {
         id: 'retry-connection',
         label: strings.retryConnection,
         click: () => {
@@ -733,7 +725,6 @@ export function windowsMenuTemplate(
     { role: 'quit', label: strings.quitApp },
   ]);
   const helpSubmenu = trimSeparators([
-    byId(appItems, 'check-for-updates') as MenuItemConstructorOptions,
     byId(appItems, 'retry-connection') as MenuItemConstructorOptions,
     { type: 'separator' },
     ...((help.submenu ?? []) as MenuItemConstructorOptions[]),

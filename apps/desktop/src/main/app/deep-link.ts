@@ -11,8 +11,8 @@ import {
   isPreviewVersion,
 } from '../release/release-channel';
 
-export const DEEP_LINK_SCHEME = 'kimi-code';
-export const CANARY_DEEP_LINK_SCHEME = 'kimi-code-canary';
+export const DEEP_LINK_SCHEME = 'kimi-code-solo';
+export const CANARY_DEEP_LINK_SCHEME = 'kimi-code-solo-canary';
 
 const SESSION_PATH = /^\/([A-Za-z0-9_-]{1,128})$/;
 const PR_PATH = /^\/([1-9]\d{0,8})$/;
@@ -75,12 +75,7 @@ export function isKnownDeepLink(url: string): boolean {
         (parsed.searchParams.get('new') === null || parsed.searchParams.get('new') === '1')
       );
     }
-    return (
-      host === 'auth' &&
-      parsed.pathname === '/success' &&
-      parsed.search === '' &&
-      parsed.hash === ''
-    );
+    return false;
   } catch {
     return false;
   }

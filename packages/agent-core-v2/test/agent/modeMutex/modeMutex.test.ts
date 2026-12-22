@@ -84,11 +84,10 @@ describe('AgentModeMutexService', () => {
     );
   }
 
-  it('plan entry exits an active tower mode', async () => {
+  it('plan entry leaves an active tower mode running (modes coexist)', async () => {
     towerActive = true;
     await ix.get(IAgentModeMutexService).beforePlanEnter();
-    expect(towerExit).toHaveBeenCalledTimes(1);
-    expect(towerExit).toHaveBeenCalledWith('mode-mutex');
+    expect(towerExit).not.toHaveBeenCalled();
   });
 
   it('plan entry leaves an inactive tower mode alone', async () => {
@@ -96,11 +95,10 @@ describe('AgentModeMutexService', () => {
     expect(towerExit).not.toHaveBeenCalled();
   });
 
-  it('swarm entry exits an active tower mode', () => {
+  it('swarm entry leaves an active tower mode running (modes coexist)', () => {
     towerActive = true;
     ix.get(IAgentModeMutexService).beforeSwarmEnter();
-    expect(towerExit).toHaveBeenCalledTimes(1);
-    expect(towerExit).toHaveBeenCalledWith('mode-mutex');
+    expect(towerExit).not.toHaveBeenCalled();
   });
 
   it('swarm entry leaves an inactive tower mode alone', () => {
@@ -108,12 +106,12 @@ describe('AgentModeMutexService', () => {
     expect(towerExit).not.toHaveBeenCalled();
   });
 
-  it('tower entry exits an active plan mode and an active swarm mode', async () => {
+  it('tower entry leaves active plan and swarm modes running (modes coexist)', async () => {
     ix.get(IAgentStateService).set(planKey, { active: true, id: 'plan_1' });
     swarmActive = true;
     await ix.get(IAgentModeMutexService).beforeTowerEnter();
-    expect(planExit).toHaveBeenCalledTimes(1);
-    expect(swarmExit).toHaveBeenCalledTimes(1);
+    expect(planExit).not.toHaveBeenCalled();
+    expect(swarmExit).not.toHaveBeenCalled();
   });
 
   it('tower entry leaves inactive plan and swarm modes alone', async () => {

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://statics.kimi.ai/catalog/schemas/kimi.plugin.schema.json",
+  "name": "kimi-excel",
+  "version": "0.2.23",
+  "description": "Kimi's Excel workbook toolkit.",
+  "keywords": [
+    "excel",
+    "xlsx",
+    "csv",
+    "表格",
+    "电子表格",
+    "财务建模",
+    "office",
+    "spreadsheet"
+  ],
+  "author": "陈映江",
+  "homepage": "https://www.kimi.com",
+  "license": "LicenseRef-Moonshot-AI-Skill",
+  "skills": "./skills/",
+  "skillInstructions": "This plugin provides the kimi-excel skill (Excel spreadsheet processing). Load the skill when the user mentions Excel, spreadsheets, .xlsx/.csv, or asks for data analysis with formulas, charts, conditional formatting, or financial modeling (three-statement models/DCF/Comps). Always invoke the skill's scripts through the interpreter (python scripts/xlsx_tools.py); do not rely on the executable bit. The final deliverable must be an .xlsx file; before delivery, recalculate formulas and validate with the skill's own script. Do not fabricate data out of thin air.",
+  "interface": {
+    "defaultLocale": "zh-CN",
+    "locales": "./locales/",
+    "displayName": "Excel",
+    "shortDescription": "Excel电子表格处理工具",
+    "longDescription": "电子表格高级处理工具，额外支持三表模型、DCF 估值和可比公司分析等财务建模工作流。",
+    "developerName": "陈映江",
+    "websiteURL": "https://www.kimi.com",
+    "iconUrl": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/kimi-excel/c16bb6b312be3f9e.png",
+    "iconUrlDark": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/kimi-excel/76241476782287e5.png",
+    "category": "PRODUCTIVITY",
+    "brandColor": {
+      "light": "#16C456",
+      "dark": "#16C456"
+    },
+    "tryPrompts": [
+      "创建一份自动汇总每月收支的家庭预算表"
+    ],
+    "skillOverrides": {
+      "kimi-excel": {
+        "displayName": "Excel 表格处理",
+        "description": "创建与分析 Excel 表格：公式计算、图表、条件格式，并支持三表模型、DCF 等财务建模。"
+      }
+    }
+  }
+}

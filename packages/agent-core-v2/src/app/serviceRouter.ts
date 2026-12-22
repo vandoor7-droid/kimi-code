@@ -23,7 +23,6 @@ import { IAgentPlanService } from '#/features/plan/plan';
 import { IModelsDevImportService } from '#/features/providerCatalog/config/modelsDevImport';
 import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 import { IProviderDiscoveryService } from '#/features/providerCatalog/config/discovery';
-import { ISessionPromptPredictionService } from '#/features/promptPrediction/promptPrediction';
 import { ISessionSkillCatalog } from '#/features/skill/session/skillCatalog';
 import { ISessionTitleService } from '#/features/sessionTitle/sessionTitle';
 import { ISessionTokenCountingService } from '#/features/tokenCounting/session/sessionTokenCounting';
@@ -80,7 +79,6 @@ export const serviceRoutes: Readonly<Record<string, ServiceRoute>> = {
   sessionSkillCatalog: { id: ISessionSkillCatalog, scope: LifecycleScope.Session },
   sessionTitleService: { id: ISessionTitleService, scope: LifecycleScope.Session },
   sessionActivityView: { id: ISessionActivityView, scope: LifecycleScope.Session },
-  sessionPromptPredictionService: { id: ISessionPromptPredictionService, scope: LifecycleScope.Session },
   agentTokenCountingService: { id: ISessionTokenCountingService, scope: LifecycleScope.Session },
   agentUsageService: { id: ISessionUsageService, scope: LifecycleScope.Session },
   agentLoopService: { id: IAgentLoopService, scope: LifecycleScope.Agent },

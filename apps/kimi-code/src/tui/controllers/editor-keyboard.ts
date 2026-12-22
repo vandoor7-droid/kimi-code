@@ -50,7 +50,6 @@ export interface EditorKeyboardHost {
   readonly streamingUI?: Pick<StreamingUIController, 'hasHeldContinuation'>;
   readonly modelMigration?: ModelMigrationController;
   readonly worktreeCreation?: Pick<WorktreeCreationController, 'busy' | 'cancel'>;
-  readonly promptPredictionController?: import('./prompt-prediction').PromptPredictionController;
   readonly skillCommandMap: Map<string, string>;
   readonly pluginCommandMap: Map<string, string>;
   readonly skillVariantPathForCommand?: (commandName: string, tokenStart: number) => string | undefined;
@@ -110,7 +109,6 @@ export class EditorKeyboardController {
 
     editor.onSubmit = (text: string) => {
       if (host.surveyController.handleSubmit(text)) return;
-      host.promptPredictionController?.handleSubmit(text);
       const behavior = resolveFollowUpBehavior(host.state.appState.followUpBehavior);
       host.handleUserInput(text, FOLLOW_UP_KEYMAP[behavior][editor.submitKey]);
     };
@@ -122,16 +120,11 @@ export class EditorKeyboardController {
         this.clearPendingUndoEsc();
         return true;
       }
-      if (host.promptPredictionController?.handlePreInput(data) === true) {
-        this.clearPendingUndoEsc();
-        return true;
-      }
       return false;
     };
 
     editor.onChange = (text: string) => {
       if (this.pendingExit) this.clearPendingExit();
-      host.promptPredictionController?.handleEditorChange(text);
       host.surveyController.handleEditorChange(text);
       if (text === '') queueMicrotask(() => host.retainSkillVariantSelection?.(editor.getText()));
       else host.retainSkillVariantSelection?.(text);

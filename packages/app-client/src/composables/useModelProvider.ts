@@ -32,7 +32,6 @@ function createModelProvider() {
     persistSessionProfile,
     whenSessionProfileSettled,
     savePlanModeToStorage: () => modeStore().savePlanModeToStorage(),
-    saveTowerModeToStorage: () => modeStore().saveTowerModeToStorage(),
     activity,
     updateSession,
     loadConfig: () => configStore().loadConfig(),

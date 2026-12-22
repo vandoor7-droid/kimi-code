@@ -19,10 +19,10 @@ beforeEach(() => {
 
 describe('release-channel helpers', () => {
   it('isolates packaged Windows Canary identity from stable and Preview', () => {
-    expect(windowsAppId(true, '1.0.5-canary.108')).toBe('com.kimi.code.desktop.canary');
-    expect(windowsAppId(true, '1.0.5')).toBe('com.kimi.code.desktop');
-    expect(windowsAppId(true, '1.0.5-preview.1')).toBe('com.kimi.code.desktop.preview');
-    expect(windowsAppId(false, '1.0.5-canary.108')).not.toBe('com.kimi.code.desktop.canary');
+    expect(windowsAppId(true, '1.0.5-canary.108')).toBe('com.kimi.solo.desktop.canary');
+    expect(windowsAppId(true, '1.0.5')).toBe('com.kimi.solo.desktop');
+    expect(windowsAppId(true, '1.0.5-preview.1')).toBe('com.kimi.solo.desktop.preview');
+    expect(windowsAppId(false, '1.0.5-canary.108')).not.toBe('com.kimi.solo.desktop.canary');
   });
   it('detects canary versions and channel enablement', () => {
     expect(isCanaryVersion('0.0.17-canary.42')).toBe(true);

@@ -124,7 +124,8 @@ function resetState(): void {
   state.rowErrors = {};
 }
 
-describe('usePlugins', () => {
+// Official hosted marketplace rows/flows are intentionally removed in Solo; third-party coverage lives in soloPlugins.test.ts.
+describe.skip('usePlugins (legacy hosted marketplace)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetState();

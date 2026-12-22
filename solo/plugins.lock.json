@@ -1,0 +1,48 @@
+{
+  "snapshotDate": "2026-12-22",
+  "marketplace": "https://api.kimi.com/coding/v1/plugins/marketplace",
+  "plugins": [
+    {
+      "id": "kimi-browser-extension",
+      "version": "2.0.44",
+      "source": "https://kimi-for-coding-plugins.tos-cn-beijing.volces.com/plugins/kimi-browser-extension/2.0.44/6909ae",
+      "sha256": "6909ae963a78534b9c3e5f3529ed64661427c0034432f9a07d1620ff57a2cd0b",
+      "displayName": "Kimi Browser Extension"
+    },
+    {
+      "id": "kimi-cu-win",
+      "version": "0.3.14",
+      "source": "https://kimi-for-coding-plugins.tos-cn-beijing.volces.com/plugins/kimi-cu-win/0.3.14/e511b6",
+      "sha256": "e511b6e51362b4150e6cdf85474e4323612a3d0ca7cd224d6c30f7709527dbe0",
+      "displayName": "Kimi Computer Use for Windows"
+    },
+    {
+      "id": "mobile-app-building",
+      "version": "0.5.5",
+      "source": "https://kimi-for-coding-plugins.tos-cn-beijing.volces.com/plugins/mobile-app-building/0.5.5/291e2f",
+      "sha256": "291e2f425bf55e1d65f62782e7fe88c248a97e39f838a79e7bd20709a47430f1",
+      "displayName": "Kimi-mobile-app-building"
+    },
+    {
+      "id": "kimi-word",
+      "version": "0.4.21",
+      "source": "https://kimi-for-coding-plugins.tos-cn-beijing.volces.com/plugins/kimi-word/0.4.21/8f6790",
+      "sha256": "8f6790f2d79006a56ea08f277febc93602c6e7efd27a5c1b880c4634a32ecb9d",
+      "displayName": "Word"
+    },
+    {
+      "id": "kimi-excel",
+      "version": "0.2.23",
+      "source": "https://kimi-for-coding-plugins.tos-cn-beijing.volces.com/plugins/kimi-excel/0.2.23/7bee0c",
+      "sha256": "7bee0c65c574a5c4b99dccc7219c8707b968e0dc196d8918409de3150c484a1d",
+      "displayName": "Excel"
+    },
+    {
+      "id": "kimi-pdf",
+      "version": "0.2.21",
+      "source": "https://kimi-for-coding-plugins.tos-cn-beijing.volces.com/plugins/kimi-pdf/0.2.21/2dfc01",
+      "sha256": "2dfc01668ec8ab0f7347f5529e917eaf9634ceb5547d2dbb8c805c789446b6af",
+      "displayName": "PDF"
+    }
+  ]
+}

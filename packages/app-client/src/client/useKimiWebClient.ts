@@ -1,5 +1,5 @@
 
-import { computed, h, watch, watchEffect, type Component } from 'vue';
+import { computed, h, watch, type Component } from 'vue';
 import { getClientApi } from './api';
 import { t } from './deps';
 import { notifySessionDeleted, notifySessionDestroyed, notifyWorkspaceDestroyed } from './sessionLifecycle';
@@ -32,16 +32,9 @@ import { permissionModeFromConfig } from '@moonshot-ai/app-core/lib';
 import { clearTurnFileHistorySession } from './turnFileHistory';
 import { modelSwitchConfirmStore } from '../stores/modelSwitchConfirm';
 import {
-  composerSessionScope,
-  draftSnapshotStorageKey,
-  draftStorageKey,
-  safeGetJson,
-  safeGetString,
   safeRemove,
   STORAGE_KEYS,
 } from '@moonshot-ai/app-core/lib';
-import { liveComposerEditorFor } from '@moonshot-ai/app-composer/runtime';
-import { createPromptPrediction } from './promptPrediction';
 import { subagentDisplayName } from '@moonshot-ai/app-core/client';
 import { sessionPlansOf } from '@moonshot-ai/app-core/client';
 import {
@@ -321,45 +314,6 @@ function forgetSession(sessionId: string): void {
 }
 
 const connectIssue = computed<ConnectIssue | null>(() => authStore().connectIssue);
-
-function hasEmptyPromptPredictionInput(sessionId: string): boolean {
-  const editor = liveComposerEditorFor(composerSessionScope(sessionId));
-  if (editor !== undefined) {
-    return editor.getText().trim().length === 0 && editor.getAttachmentInventory().activeIds.size === 0;
-  }
-  if ((safeGetString(draftStorageKey(sessionId)) ?? '').trim().length > 0) return false;
-  const snapshot = safeGetJson<{ attachmentOrder?: unknown }>(draftSnapshotStorageKey(sessionId));
-  return !Array.isArray(snapshot?.attachmentOrder) || snapshot.attachmentOrder.length === 0;
-}
-
-function canUsePromptPrediction(sessionId: string): boolean {
-  return (
-    configStore().experimentalFlags?.['prompt_prediction'] === true &&
-    sessionId === sessionsStore().activeSessionId &&
-    sessionShellStore().mainView === 'chat' &&
-    !sessionShellStore().sessionLoading &&
-    typeof document !== 'undefined' &&
-    document.visibilityState === 'visible' &&
-    !modeStore().planMode &&
-    !modeStore().planArmed &&
-    !modeStore().goalMode &&
-    !hasPendingLocalWork(sessionId) &&
-    (approvalsStore().approvalsBySession[sessionId] ?? []).length === 0 &&
-    (approvalsStore().questionsBySession[sessionId] ?? []).length === 0
-  );
-}
-
-const promptPredictionController = createPromptPrediction({
-  api: getClientApi,
-  activeSessionId: () => sessionsStore().activeSessionId,
-  isActiveSession: (sessionId) => sessionId === sessionsStore().activeSessionId,
-  canPredict: canUsePromptPrediction,
-  hasEmptyInput: hasEmptyPromptPredictionInput,
-});
-
-watchEffect(() => {
-  promptPredictionController.refresh();
-});
 
 function conversationConnection(): ReturnType<typeof getEventConn> {
   connectEventsIfNeeded();
@@ -1140,11 +1094,6 @@ function onMainPage(entry: ConversationEntry, previous: readonly ConversationTur
     else if (fresh) settleMainTurnEnd(entry, turn);
     else phases.set(turn.turn_id, 'settled');
   }
-  const tail = entry.view.turns.findLast((turn) => turn.kind === 'agent');
-  if (tail !== undefined) {
-    if (tail.status === 'running') promptPredictionController.handleTurnStarted(sessionId);
-    else promptPredictionController.reduceTurnEnded(sessionId, tail);
-  }
   if (
     initial ||
     mainTurnRunning(sessionId) ||
@@ -1161,7 +1110,6 @@ function onMainPage(entry: ConversationEntry, previous: readonly ConversationTur
 
 function onMainTurnsRemoved(entry: ConversationEntry, turnIds: readonly string[]): void {
   promptStore().settleContinueTurnStart(entry.sessionId);
-  promptPredictionController.handleTurnsRemoved(entry.sessionId, turnIds);
   const phases = turnPhasesOf(entry);
   for (const turnId of turnIds) phases.delete(turnId);
   clearTurnFileHistorySession(entry.sessionId);
@@ -1169,7 +1117,6 @@ function onMainTurnsRemoved(entry: ConversationEntry, turnIds: readonly string[]
 }
 
 function onMainTurnStarted(entry: ConversationEntry, turn: ConversationTurn): void {
-  promptPredictionController.handleTurnStarted(entry.sessionId);
   turnPhasesOf(entry).set(turn.turn_id, 'running');
   scheduleSessionRowRefresh(entry.sessionId);
 }
@@ -1184,7 +1131,6 @@ function settleMainTurnEnd(entry: ConversationEntry, turn: ConversationTurn): vo
   turnPhasesOf(entry).set(turn.turn_id, 'settled');
   pruneEchoedPrompts(sessionId);
   promptPipeline.resumeQueueIfIdle(sessionId);
-  promptPredictionController.reduceTurnEnded(sessionId, turn);
   if (isBusinessMembershipRevokedCode(turn.error?.provider_error_code) && isLocalManagedSession(sessionId)) {
     void authStore().handleBusinessMembershipRevoked();
   }
@@ -2077,25 +2023,6 @@ export function useKimiWebClient() {
     towerMode,
     goalMode,
     queued,
-    promptPrediction: computed(() => {
-      const current = promptPredictionController.suggestion.value;
-      return current !== null && canUsePromptPrediction(current.sessionId) ? current : null;
-    }),
-    promptPredictionHasTurn: computed(() => {
-      const target = promptPredictionController.predictionTarget.value;
-      if (target === undefined || target.sessionId !== sessionsStore().activeSessionId) return false;
-      if (promptPredictionController.active.value !== undefined || promptPredictionController.suggestion.value !== null) return true;
-      return promptPredictionController.canAttemptPrediction();
-    }),
-    promptPredictionPending: computed(() => {
-      const current = promptPredictionController.active.value;
-      return current !== undefined && canUsePromptPrediction(current.sessionId) && hasEmptyPromptPredictionInput(current.sessionId)
-        ? { sessionId: current.sessionId, parked: current.parked }
-        : null;
-    }),
-    acceptPromptPrediction: (key: 'tab' | 'right') => promptPredictionController.accept(key),
-    handlePromptPredictionInput: () => promptPredictionController.handleInput(),
-    handlePromptPredictionSubmit: (text: string) => promptPredictionController.handleSubmit(text),
     questions,
     activity,
     turnActive,

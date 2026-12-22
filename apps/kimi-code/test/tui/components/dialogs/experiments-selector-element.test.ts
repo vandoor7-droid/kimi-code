@@ -44,12 +44,12 @@ const APPLY = '[ Apply changes and reload ]';
 
 function feature(overrides: Partial<ExperimentalFeatureState>): ExperimentalFeatureState {
   return {
-    id: 'prompt_prediction',
-    title: 'Prompt prediction',
-    description: 'Predict the next prompt after a completed main-agent turn.',
+    id: 'wait_for',
+    title: 'Wait for background tasks',
+    description: 'Wait for a background task to finish.',
     stage: 'experimental',
     effectTiming: 'immediate',
-    env: 'KIMI_CODE_EXPERIMENTAL_PROMPT_PREDICTION',
+    env: 'KIMI_CODE_EXPERIMENTAL_WAIT_FOR',
     enabled: false,
     active: false,
     source: 'default',
@@ -182,7 +182,7 @@ describe('ExperimentsSelectorComponent on the new host', () => {
     expect(applied).toEqual([
       [
         { id: 'beta', enabled: true },
-        { id: 'prompt_prediction', enabled: true },
+        { id: 'wait_for', enabled: true },
         { id: 'tower', enabled: false },
       ],
     ]);
@@ -348,9 +348,9 @@ describe('ExperimentsSelectorComponent on the new host', () => {
           'Turn on all Beta features at once without overwriting individual settings.',
           '',
           'Experimental  Agent explorations — still evolving, review and enable as needed',
-          'Prompt prediction  disabled',
-          'id prompt_prediction · default · KIMI_CODE_EXPERIMENTAL_PROMPT_PREDICTION',
-          'Predict the next prompt after a completed main-agent turn.',
+          'Wait for background tasks  disabled',
+          'id wait_for · default · KIMI_CODE_EXPERIMENTAL_WAIT_FOR',
+          'Wait for a background task to finish.',
           'Tower mode  enabled',
           'id tower · config · KIMI_CODE_EXPERIMENTAL_TOWER · restart required',
           'Coordinate multiple agents on a shared objective.',

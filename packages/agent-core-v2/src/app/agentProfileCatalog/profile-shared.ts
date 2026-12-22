@@ -10,11 +10,8 @@ import {
 import { BUILTIN_AGENT_PROFILE_SOURCE_ID } from './builtinAgentProfileLoader';
 import { renderOrganizationInstructions } from './organizationInstructions';
 
-import SYSTEM_PROMPT_TEMPLATE from './system.md?raw';
+import SOLO_PERSONA_TEMPLATE from './solo-persona.md?raw';
 import RUNTIME_CONTEXT_TEMPLATE from './runtime-context.md?raw';
-import CODING_SECTION from './coding.md?raw';
-import DELIVERING_WORK_SECTION from './delivering-work.md?raw';
-import READ_ONLY_DELIVERING_WORK_SECTION from './delivering-work-read-only.md?raw';
 import PROJECT_INFORMATION_SECTION from './project-information.md?raw';
 
 export const TASK_AGENT_ROLE_PREFIX =
@@ -166,8 +163,8 @@ export function systemPromptVars(
     reply_style_guide: replyRendering,
     notify_user_guidance: '',
     todo_list_guidance: '',
-    coding_section: options.readOnly === true ? '' : `${CODING_SECTION}\n`,
-    delivering_work_section: `${options.readOnly === true ? READ_ONLY_DELIVERING_WORK_SECTION : DELIVERING_WORK_SECTION}\n`,
+    coding_section: '',
+    delivering_work_section: '',
     os: context.osKind ?? '',
     windows_notes: context.osKind === 'Windows' ? `\n\n${WINDOWS_NOTES}\n\n` : '',
     shell: shellName.length > 0 ? `${shellName} (\`${shellPath}\`)` : '',
@@ -218,7 +215,6 @@ export function renderPromptTemplateResult(
   return {
     text: renderPrompt(template, vars),
     environment: mergeEnvironmentDisclosure(environmentForTemplate(context), baseResult?.environment),
-    ...(baseResult?.builtinInstructionsApplied === true ? { builtinInstructionsApplied: true } : {}),
   };
 }
 
@@ -228,17 +224,17 @@ export function renderSystemPromptResult(
   options: {
     readonly skillActive: boolean;
     readonly readOnly?: boolean;
-    readonly builtinInstructions?: string;
   },
 ): SystemPromptRenderResult {
   const vars = { ...systemPromptVars(context, options), role_additional: roleAdditional };
-  const builtinInstructions = (
-    options.builtinInstructions ?? renderPrompt(SYSTEM_PROMPT_TEMPLATE, vars)
-  ).trimEnd();
+  const persona = SOLO_PERSONA_TEMPLATE.trimEnd();
+  const role = roleAdditional.trim();
+  const runtimeContext = renderPrompt(RUNTIME_CONTEXT_TEMPLATE, vars).trim();
   return {
-    text: `${builtinInstructions}\n\n${renderPrompt(RUNTIME_CONTEXT_TEMPLATE, vars)}`,
+    text: [persona, ...(role.length > 0 ? [role] : []), runtimeContext]
+      .filter((section) => section.length > 0)
+      .join('\n\n'),
     environment: environmentForTemplate(context),
-    ...(options.builtinInstructions !== undefined ? { builtinInstructionsApplied: true } : {}),
   };
 }
 

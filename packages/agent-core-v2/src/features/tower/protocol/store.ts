@@ -55,15 +55,19 @@ import type { TowerMissionGateResult, TowerMissionGitObservations } from './miss
 import {
   ACTIVITY_LOG,
   BROADCAST_NAME,
+  COMMS_DIR,
   FINDINGS_DIR,
   INBOX_DIR,
   LOG_DIR,
   MISSIONS_DIR,
   MISSIONS_INDEX,
   REVIEWS_DIR,
+  REPO_GIT_LOCK,
   STATE_FILE,
   TOWER_NAME,
   TOWER_ROOT,
+  TOWER_LOCKS_DIR,
+  TOWER_INSTANCES_DIR,
   WORKTREES_DIR,
   isReservedTowerAgentName,
   dateDash,
@@ -74,6 +78,7 @@ import {
   reviewFileName,
   slugify,
   targetSlug,
+  towerInstancePath,
 } from './paths';
 import type {
   TowerFindingSeverity,
@@ -218,6 +223,7 @@ export interface TowerAddWorktreeResult {
 export interface TowerStoreOptions {
   readonly stateLockTimeoutMs?: number;
   readonly stateLockPollMs?: number;
+  readonly instanceKey?: string;
 }
 
 export interface TowerMissionRuntimeOptions {
@@ -367,6 +373,7 @@ export async function assertLocalBaseBranch(repoRoot: string, base: string): Pro
 export class TowerStore {
   private readonly stateLockTimeoutMs: number;
   private readonly stateLockPollMs: number;
+  readonly instanceKey: string | undefined;
 
   constructor(
     readonly repoRoot: string,
@@ -374,6 +381,7 @@ export class TowerStore {
   ) {
     this.stateLockTimeoutMs = options.stateLockTimeoutMs ?? 10_000;
     this.stateLockPollMs = options.stateLockPollMs ?? 10;
+    this.instanceKey = options.instanceKey;
   }
 
   private async runPrepared<TPrepared, TResult>(
@@ -415,9 +423,14 @@ export class TowerStore {
     return this.withStateLock(() => this.withInboxPublicationLock(fn));
   }
 
+  private async withRepoGitLock<T>(fn: () => Promise<T>): Promise<T> {
+    await mkdir(dirname(this.abs(REPO_GIT_LOCK)), { recursive: true });
+    return this.withProtocolLock(this.abs(REPO_GIT_LOCK), 'repo git', fn);
+  }
+
   private async withProtocolLock<T>(
     lockPath: string,
-    kind: 'state' | 'inbox publication',
+    kind: 'state' | 'inbox publication' | 'repo git',
     fn: () => Promise<T>,
   ): Promise<T> {
     const deadline = Date.now() + this.stateLockTimeoutMs;
@@ -603,21 +616,24 @@ export class TowerStore {
   }
 
   async init(sessionId?: string, base?: string): Promise<TowerInitResult> {
-    await this.ensureRepository(base);
-    if (!(await hasAnyCommit(this.repoRoot))) {
-      throw new TowerProtocolError(
-        'the repository has no commits yet — create an initial commit first',
-      );
-    }
-    await mkdir(dirname(this.abs(STATE_FILE)), { recursive: true });
-    return this.withStateLock(async () => {
+    return this.withRepoGitLock(async () => {
+      const sharedBase = await this.assertSharedRepoBase(base);
+      const requestedBase = base ?? sharedBase;
+      await this.ensureRepository(requestedBase);
+      if (!(await hasAnyCommit(this.repoRoot))) {
+        throw new TowerProtocolError(
+          'the repository has no commits yet — create an initial commit first',
+        );
+      }
+      await mkdir(dirname(this.abs(STATE_FILE)), { recursive: true });
+      return this.withStateLock(async () => {
       if (await this.isInitialized()) {
         const loaded = await this.load();
         let rebasedFrom: string | undefined;
         let rebaseDigest: TowerReanchorDigest | undefined;
         let state = loaded;
-        if (base !== undefined && base !== loaded.base) {
-          const reanchor = await this.reanchorLocked(loaded, base);
+        if (requestedBase !== undefined && requestedBase !== loaded.base) {
+          const reanchor = await this.reanchorLocked(loaded, requestedBase);
           rebasedFrom = reanchor.digest.from;
           rebaseDigest = reanchor.digest;
           state = reanchor.state;
@@ -636,9 +652,9 @@ export class TowerStore {
 
       const checkout = await this.checkedOutBranch();
       let resolvedBase: string;
-      if (base !== undefined) {
-        await assertLocalBaseBranch(this.repoRoot, base);
-        resolvedBase = base;
+      if (requestedBase !== undefined) {
+        await assertLocalBaseBranch(this.repoRoot, requestedBase);
+        resolvedBase = requestedBase;
       } else {
         if (checkout === 'HEAD') {
           throw new TowerProtocolError(
@@ -667,7 +683,52 @@ export class TowerStore {
       await this.renderMissionsIndex(state);
       await this.appendLog(TOWER_NAME, 'init', { mode: state.mode, base: resolvedBase }, MISSIONS_INDEX);
       return { base: resolvedBase, created: true, retiredAgents: [], checkout, openMissions: [] };
+      });
     });
+  }
+
+  async assertSharedRepoBase(base: string | undefined): Promise<string | undefined> {
+    const bases = await this.listRepoInstanceBases();
+    if (bases.length === 0) return undefined;
+    const shared = bases[0]!.base;
+    const dirty = await listBaseDirtyEntries(this.repoRoot);
+    if (dirty.length > 0) {
+      throw new TowerProtocolError(
+        `the main checkout has uncommitted changes (${dirty.slice(0, 5).map((entry) => entry.path).join(', ')}${dirty.length > 5 ? ', …' : ''}) while another tower instance uses base "${shared}" — commit or stash them before starting a concurrent tower, so every instance shares one clean base`,
+      );
+    }
+    if (base !== undefined && base !== shared) {
+      throw new TowerProtocolError(
+        `another tower instance in this repository uses base "${shared}" — concurrent towers must share the same base; start this tower with base "${shared}" or finish the other instance first`,
+      );
+    }
+    return shared;
+  }
+
+  private async listRepoInstanceBases(): Promise<readonly { readonly key: string; readonly base: string }[]> {
+    const out: { key: string; base: string }[] = [];
+    const instancesDir = join(this.repoRoot, TOWER_INSTANCES_DIR);
+    let keys: readonly string[] = [];
+    try {
+      keys = (await readdir(instancesDir, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    } catch {
+    }
+    for (const key of keys) {
+      if (key === this.instanceKey) continue;
+      try {
+        const parsed = JSON.parse(await readFile(join(instancesDir, key, 'comms', 'state.json'), 'utf8')) as { base?: unknown };
+        if (typeof parsed.base === 'string') out.push({ key, base: parsed.base });
+      } catch {
+      }
+    }
+    if (this.instanceKey !== undefined) {
+      try {
+        const parsed = JSON.parse(await readFile(join(this.repoRoot, STATE_FILE), 'utf8')) as { base?: unknown };
+        if (typeof parsed.base === 'string') out.push({ key: 'legacy', base: parsed.base });
+      } catch {
+      }
+    }
+    return out;
   }
 
   private async reanchorLocked(
@@ -714,11 +775,11 @@ export class TowerStore {
   }
 
   async rebase(base: string): Promise<TowerReanchorDigest | undefined> {
-    return this.withStateLock(async () => {
+    return this.withRepoGitLock(() => this.withStateLock(async () => {
       const state = await this.load();
       if (state.base === base) return undefined;
       return (await this.reanchorLocked(state, base)).digest;
-    });
+    }));
   }
 
   private async checkedOutBranch(): Promise<string> {
@@ -1126,7 +1187,7 @@ export class TowerStore {
           slug,
           kind: item.kind ?? 'build',
           scope: [...item.scope],
-          branch: `feat/${slug}`,
+          branch: `feat/${this.instanceKey === undefined ? slug : `${this.instanceKey}-${slug}`}`,
           worktree: `wt-${n}`,
           deps: [...(item.deps ?? [])],
           status: 'planned',
@@ -2663,7 +2724,7 @@ export class TowerStore {
     branch: string,
     runtime: TowerMissionRuntimeOptions = {},
   ): Promise<TowerMergeResult> {
-    return this.withStateLock(async () => {
+    return this.withRepoGitLock(() => this.withStateLock(async () => {
       const state = await this.load();
       const block = async (reason: string, message: string): Promise<TowerProtocolError> => {
         await this.appendLog(TOWER_NAME, 'merge.blocked', { branch, reason });
@@ -2791,7 +2852,7 @@ export class TowerStore {
         currentBranchTip,
         conflictsWith,
       };
-    });
+    }));
   }
 
   async missionGate(
@@ -2875,7 +2936,7 @@ export class TowerStore {
     id: string,
     runtime: TowerMissionRuntimeOptions = {},
   ): Promise<TowerRebaseMissionResult> {
-    return this.withStateLock(async () => {
+    return this.withRepoGitLock(() => this.withStateLock(async () => {
       if (callerName !== TOWER_NAME) {
         throw new TowerProtocolError(
           `agent "${callerName}" cannot rebase a mission branch — only the tower runs tower.rebase; a worker rebases only when the tower asks it to`,
@@ -3061,7 +3122,7 @@ export class TowerStore {
         to: toCommit.slice(0, 7),
       });
       return { status: 'rebased', fromCommit, toCommit };
-    });
+    }));
   }
 
   private async assertRebaseRecovered(
@@ -3111,6 +3172,7 @@ export class TowerStore {
     base: string,
     options: GitOptions = {},
   ): Promise<TowerAddWorktreeResult> {
+    return this.withRepoGitLock(async () => {
     const rel = join(WORKTREES_DIR, worktree);
     let spawnBase: string | undefined;
     if (await branchExists(this.repoRoot, branch)) {
@@ -3166,9 +3228,11 @@ export class TowerStore {
     }
     await this.appendLog(TOWER_NAME, 'worktree.add', { worktree, branch, base, spawn_base: spawnBase });
     return { rel, spawnBase };
+    });
   }
 
   async teardown(options: TowerTeardownOptions = {}): Promise<readonly string[]> {
+    return this.withRepoGitLock(async () => {
     const state = await this.load();
     const dryRun = options.dryRun === true;
     const force = options.force === true;
@@ -3257,6 +3321,7 @@ export class TowerStore {
       await this.appendLog(TOWER_NAME, 'teardown', { force: force ? 'yes' : undefined });
     }
     return report;
+    });
   }
 
   private async renderMissionsIndex(state: TowerState): Promise<void> {
@@ -3348,7 +3413,18 @@ export class TowerStore {
   }
 
   abs(rel: string): string {
-    return join(this.repoRoot, rel);
+    return join(this.repoRoot, this.instanceRel(rel));
+  }
+
+  private instanceRel(rel: string): string {
+    if (this.instanceKey === undefined) return rel;
+    const normalized = rel.replaceAll('\\', '/');
+    if (normalized === TOWER_ROOT) return `${TOWER_ROOT}/instances/${this.instanceKey}`;
+    if (normalized === TOWER_LOCKS_DIR || normalized.startsWith(`${TOWER_LOCKS_DIR}/`)) return rel;
+    if (normalized === TOWER_ROOT || normalized.startsWith(`${TOWER_ROOT}/`)) {
+      return towerInstancePath(this.instanceKey, rel);
+    }
+    return rel;
   }
 
   private async writeUnique(rel: string, content: string): Promise<string> {

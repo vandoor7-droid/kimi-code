@@ -18,7 +18,6 @@ import {
   type AgentToolPrepared,
 } from '#/agent/toolExecutor/toolPrepared';
 import { mainAgentOnlyPreparation } from '#/agent/tools/mainAgentOnly';
-import { ISessionManager } from '#/app/sessionManager/sessionManager';
 import type { TowerReanchorMissionDigest } from '#/features/tower/protocol/index';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { ISessionContext } from '#/session/sessionContext/sessionContext';
@@ -33,7 +32,6 @@ import {
   type TowerTeardownInput,
 } from '../schemas';
 import {
-  assertNoConflictingLiveTowerOwner,
   newTowerStore,
   runningTowerAgentIds,
   runTowerTool,
@@ -50,7 +48,6 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
   constructor(
     @ISessionContext private readonly sessionContext: ISessionContext,
     @IAgentTowerService private readonly tower: IAgentTowerService,
-    @ISessionManager private readonly sessions: ISessionManager,
     @IAgentScopeContext private readonly scopeContext: IAgentScopeContext,
   ) {}
 
@@ -67,13 +64,6 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
     const { args } = ctx;
     return runTowerTool(async () => {
       const store = newTowerStore(this.sessionContext);
-      await assertNoConflictingLiveTowerOwner(
-        store,
-        this.sessionContext,
-        this.sessions,
-        (owner) =>
-          `tower workspace is owned by a live session (${owner}) — adopting it would retire that session's roster. Use the tower from that session, or close it first.`,
-      );
       const result = await store.init(this.sessionContext.sessionId, args.base);
       return textToolReturn([
         result.created
@@ -93,16 +83,10 @@ export class TowerInitOp implements AgentCoreTool<TowerInitInput> {
                 : `note: the main checkout is on "${result.checkout}", not base "${result.base}" — merges stay blocked until it is switched over (git checkout ${result.base})`,
             ]
           : []),
-        'workspace: .tower/ (comms under .tower/comms/, worktrees under .tower/worktrees/)',
+         'workspace: .tower/ (this session uses its own isolated instance under .tower/instances/; older workspaces keep .tower/comms/)',
         ...(result.openMissions.length > 0
           ? [
               `carried-over open missions: ${result.openMissions.join(', ')} — their scopes are still reserved. Continue them (tower.spawn fresh workers), or — when they belong to an unrelated earlier task — abandon them first (tower.mission({ id, status: "abandoned" })) so a new plan can use those files.`,
-            ]
-          : []),
-        ...(result.retiredAgents.length > 0
-          ? [
-              `adopted from a previous session — retired its stale roster entries: ${result.retiredAgents.join(', ')}. ` +
-                'Their agents belong to the dead session and cannot be resumed; missions and worktrees are preserved — tower.spawn fresh workers to continue them.',
             ]
           : []),
         '',
@@ -176,7 +160,6 @@ export class TowerTeardownOp implements AgentCoreTool<TowerTeardownInput> {
 
   constructor(
     @ISessionContext private readonly sessionContext: ISessionContext,
-    @ISessionManager private readonly sessions: ISessionManager,
     @IAgentScopeContext private readonly scopeContext: IAgentScopeContext,
     @IAgentToolExecutorService private readonly tasks: IAgentToolExecutorService,
   ) {}
@@ -194,13 +177,6 @@ export class TowerTeardownOp implements AgentCoreTool<TowerTeardownInput> {
     const { args } = ctx;
     return runTowerTool(async () => {
       const store = newTowerStore(this.sessionContext);
-      await assertNoConflictingLiveTowerOwner(
-        store,
-        this.sessionContext,
-        this.sessions,
-        (owner) =>
-          `tower workspace is owned by a live session (${owner}) — tearing it down would dismantle that session's fleet. Use tower.teardown from that session, or close it first.`,
-      );
       const liveAgentIds = runningTowerAgentIds(this.tasks);
       const report = await store.teardown({
         force: args.force,

@@ -1,0 +1,9 @@
+{
+  "name": "wechat-browser-preview-experimental",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jpeg-js": "0.4.4",
+    "ws": "8.21.0"
+  }
+}

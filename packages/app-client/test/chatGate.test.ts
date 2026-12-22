@@ -90,7 +90,7 @@ describe('modelsStore.resolveSendModel — the shared send-facing resolver', () 
   });
 });
 
-describe('computeGateVerdict — the §2.3 matrix', () => {
+describe('computeGateVerdict — Solo local BYOK matrix', () => {
   function input(over: Partial<ChatGateInput>): ChatGateInput {
     return {
       chatModel: null,
@@ -103,59 +103,37 @@ describe('computeGateVerdict — the §2.3 matrix', () => {
     };
   }
 
-  it('login when signed out with no models', () => {
-    expect(computeGateVerdict(input({}))).toBe('login');
+  it('guides signed-out or free accounts to local provider configuration, never login or upgrade', () => {
+    expect(computeGateVerdict(input({}))).toBe('configure-model');
+    expect(computeGateVerdict(input({ signedIn: true }))).toBe('configure-model');
+    expect(computeGateVerdict(input({ signedIn: true, isFree: true }))).toBe('configure-model');
+    expect(computeGateVerdict(input({ signedIn: false, isFree: true }))).toBe('configure-model');
   });
 
-  it('ok when a model resolves, regardless of sign-in', () => {
+  it('accepts any resolved model regardless of legacy account or membership flags', () => {
     expect(computeGateVerdict(input({ chatModel: 'openai/gpt-4o' }))).toBe('ok');
     expect(computeGateVerdict(input({ chatModel: 'openai/gpt-4o', signedIn: true, isFree: true }))).toBe('ok');
-  });
-
-  it('upgrade when a free account resolves a managed subscription model', () => {
-    expect(
-      computeGateVerdict(
-        input({ chatModel: 'managed:kimi-code/kimi-k2', chatModelManaged: true, signedIn: true, isFree: true }),
-      ),
-    ).toBe('upgrade');
-  });
-
-  it('ok on a managed model when membership is paid or not yet known', () => {
-    expect(
-      computeGateVerdict(input({ chatModel: 'managed:kimi-code/kimi-k2', chatModelManaged: true, signedIn: true })),
-    ).toBe('ok');
+    expect(computeGateVerdict(input({ chatModel: 'managed:kimi-code/kimi-k2', chatModelManaged: true, isFree: true }))).toBe('ok');
     expect(computeGateVerdict(input({ chatModel: 'managed:kimi-code/kimi-k2', chatModelManaged: true }))).toBe('ok');
   });
 
-  it('pick-model when models exist but none resolves, signed out', () => {
+  it('picks among configured models without consulting account flags', () => {
     expect(computeGateVerdict(input({ hasModels: true }))).toBe('pick-model');
-  });
-
-  it('pick-model when signed in with models but none resolves', () => {
     expect(computeGateVerdict(input({ signedIn: true, hasModels: true }))).toBe('pick-model');
-  });
-
-  it('upgrade when signed in, confirmed free, no models', () => {
-    expect(computeGateVerdict(input({ signedIn: true, isFree: true }))).toBe('upgrade');
-  });
-
-  it('pick-model when signed in free with models', () => {
     expect(computeGateVerdict(input({ signedIn: true, isFree: true, hasModels: true }))).toBe('pick-model');
+    expect(computeGateVerdict(input({ hasModels: true, signedIn: false }))).toBe('pick-model');
   });
 
-  it('configure-model when signed in (member or unknown membership) with no models', () => {
-    expect(computeGateVerdict(input({ signedIn: true }))).toBe('configure-model');
-  });
-
-  it('ok when the server snapshot reports modelsReady even with an empty local cache', () => {
+  it('accepts server-ready models even with an empty local cache', () => {
     expect(computeGateVerdict(input({ modelsReady: true }))).toBe('ok');
     expect(computeGateVerdict(input({ modelsReady: true, hasModels: true }))).toBe('ok');
   });
 
-  it('chatModel beats modelsReady; hasModels beats login; login beats upgrade', () => {
+  it('keeps precedence: resolved model, then ready snapshot, then picker, then configuration', () => {
     expect(computeGateVerdict(input({ chatModel: 'x', modelsReady: true }))).toBe('ok');
-    expect(computeGateVerdict(input({ hasModels: true, signedIn: false }))).toBe('pick-model');
-    expect(computeGateVerdict(input({ signedIn: false, isFree: true }))).toBe('login');
+    expect(computeGateVerdict(input({ modelsReady: true, hasModels: true }))).toBe('ok');
+    expect(computeGateVerdict(input({ hasModels: true }))).toBe('pick-model');
+    expect(computeGateVerdict(input({}))).toBe('configure-model');
   });
 });
 
@@ -169,8 +147,8 @@ describe('mapDaemonAuthError', () => {
     expect(mapDaemonAuthError(authError(40110), { hasModels: false })).toBe('configure-model');
   });
 
-  it('40111 token_missing on the managed provider → login', () => {
-    expect(mapDaemonAuthError(authError(40111, { provider_id: 'managed:kimi-code' }), { hasModels: true })).toBe('login');
+  it('40111 token_missing on a retired managed provider stays local configuration guidance', () => {
+    expect(mapDaemonAuthError(authError(40111, { provider_id: 'managed:kimi-code' }), { hasModels: true })).toBe('configure-model');
   });
 
   it('40111 token_missing on a custom provider → configure-model', () => {
@@ -185,8 +163,9 @@ describe('mapDaemonAuthError', () => {
     expect(mapDaemonAuthError(authError(40111, { provider_id: 'unknown:id' }), { hasModels: true })).toBe('configure-model');
   });
 
-  it('40112 token_unauthorized → login (independent of the /auth probe)', () => {
-    expect(mapDaemonAuthError(authError(40112, { provider_id: 'openai' }), { hasModels: true })).toBe('login');
+  it('40112 token_unauthorized becomes local configuration guidance, never hosted login', () => {
+    expect(mapDaemonAuthError(authError(40112, { provider_id: 'openai' }), { hasModels: true })).toBe('configure-model');
+    expect(mapDaemonAuthError(authError(40112, { provider_id: 'managed:kimi-code' }), { hasModels: false })).toBe('configure-model');
   });
 
   it('40113 model_not_resolved → pick-model with models, configure-model without', () => {

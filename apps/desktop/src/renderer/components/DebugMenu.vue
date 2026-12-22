@@ -403,10 +403,6 @@ watch(
           <Icon name="undo" size="sm" />
           <span>{{ t('settings.prPreviewExitBtn') }}</span>
         </MenuItem>
-        <MenuItem v-if="prPreview.active.value === null" role="menuitem" :disabled="checking" @click="onCheck">
-          <Icon name="download" size="sm" />
-          <span>{{ t('settings.canaryUpdate') }}</span>
-        </MenuItem>
         <MenuItem v-if="canary.isRealCanaryBuild.value" role="menuitem" @click="onImportStable">
           <Icon name="download" size="sm" />
           <span>{{ t('settings.canaryImportStable') }}</span>

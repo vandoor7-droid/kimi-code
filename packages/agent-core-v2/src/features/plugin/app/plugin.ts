@@ -12,16 +12,18 @@ import type {
   PluginCapabilities,
   PluginCommandDef,
   PluginInfo,
+  PluginInstallProgressStage,
   PluginMcpServerEntry,
   PluginMutationSummary,
   PluginReloadEvent,
   PluginSummary,
+  PluginSourceInspection,
   PluginUpdateStatus,
   ReloadSummary,
 } from './types';
 
 export type InstallPluginInput =
-  | { readonly source: string }
+  | { readonly source: string; readonly expectedDigest?: string }
   | {
       readonly marketplaceId: string;
       readonly expectedVersion?: string;
@@ -54,17 +56,46 @@ export interface PreviewPluginInput {
   readonly marketplaceId: string;
   readonly expectedVersion?: string;
   readonly expectedSha256?: string;
+  readonly marketplaceSource?: string;
   readonly locale?: string;
 }
+
+export interface InspectPluginSourceInput {
+  readonly source: string;
+  readonly locale?: string;
+}
+
+export type PluginInstallOperationStatus = 'queued' | 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
+export type PluginInstallOperationStage = 'queued' | PluginInstallProgressStage | 'completed' | 'failed' | 'cancelled';
+
+export interface PluginInstallOperationLog { readonly at: string; readonly stage: PluginInstallOperationStage; readonly message: string; }
+export interface PluginInstallOperation {
+  readonly requestId: string;
+  readonly status: PluginInstallOperationStatus;
+  readonly stage: PluginInstallOperationStage;
+  readonly logs: readonly PluginInstallOperationLog[];
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly error?: string;
+  readonly result?: PluginSummary;
+}
+export interface StartPluginInstallInput { readonly requestId: string; readonly source: string; readonly expectedDigest?: string; }
 
 export interface IPluginService {
   readonly _serviceBrand: undefined;
 
   listPlugins(): Promise<readonly PluginSummary[]>;
+  inspectPluginSource(input: InspectPluginSourceInput): Promise<PluginSourceInspection>;
+  startPluginInstall(input: StartPluginInstallInput): PluginInstallOperation;
+  getPluginInstallOperation(requestId: string): PluginInstallOperation | undefined;
+  /** Returns true only when cancellation was requested before activation started. */
+  cancelPluginInstall(requestId: string): boolean;
   installPlugin(input: InstallPluginInput): Promise<PluginSummary>;
   setPluginEnabled(input: SetPluginEnabledInput): Promise<void>;
   setPluginMcpServerEnabled(input: SetPluginMcpServerEnabledInput): Promise<void>;
   removePlugin(input: RemovePluginInput): Promise<void>;
+  /** Permanently delete copies kept in the recoverable plugin trash. Returns the number removed. */
+  clearTrash(): Promise<number>;
   reloadPlugins(): Promise<ReloadSummary>;
   withMcpServersSuspended<T>(id: string, task: () => Promise<T>): Promise<T>;
   reconcileAvailability(marketplace: PluginMarketplace): Promise<void>;

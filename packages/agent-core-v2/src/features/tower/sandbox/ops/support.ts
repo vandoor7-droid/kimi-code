@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ToolPreparation, ToolReturn } from '@moonshot-ai/core/tool/types';
 import {
   GitError,
@@ -6,14 +9,36 @@ import {
   resolveTowerRepoRoot,
   type TowerState,
 } from '#/features/tower/protocol/index';
+import { STATE_FILE } from '#/features/tower/protocol/paths';
 import { agentTaskInfo } from '#/features/task/agent/handler';
 import type { IAgentToolExecutorService } from '#/agent/toolExecutor/toolExecutor';
 import { failedToolReturn, type AgentToolPrepared } from '#/agent/toolExecutor/toolPrepared';
-import type { ISessionManager } from '#/app/sessionManager/sessionManager';
 import type { ISessionContext } from '#/session/sessionContext/sessionContext';
 
 export function newTowerStore(sessionContext: ISessionContext): TowerStore {
-  return new TowerStore(resolveTowerRepoRoot(sessionContext.cwd));
+  const repoRoot = resolveTowerRepoRoot(sessionContext.cwd);
+  return newTowerStoreForSession(repoRoot, sessionContext.sessionId);
+}
+
+export function newTowerStoreForSession(repoRoot: string, sessionId: string | undefined): TowerStore {
+  const legacyOwner = readLegacyTowerOwner(repoRoot);
+  const instanceKey = sessionId === undefined || legacyOwner === sessionId ? undefined : towerInstanceKey(sessionId);
+  return new TowerStore(repoRoot, { instanceKey });
+}
+
+export function towerInstanceKey(sessionId: string): string {
+  return `s${createHash('sha256').update(sessionId).digest('hex').slice(0, 12)}`;
+}
+
+function readLegacyTowerOwner(repoRoot: string): string | undefined {
+  const statePath = join(repoRoot, STATE_FILE);
+  if (!existsSync(statePath)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(statePath, 'utf8')) as { readonly sessionId?: unknown };
+    return typeof parsed.sessionId === 'string' ? parsed.sessionId : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export const TOWER_MAIN_AGENT_ONLY =
@@ -22,25 +47,6 @@ export const TOWER_MAIN_AGENT_ONLY =
 export const TOWER_MODE_USER_ENABLED_ONLY =
   'tower mode is not active — only the user can enable it (with /tower on), never the agent. ' +
   'Ask the user to turn tower mode on, then drive the tower protocol.';
-
-export async function assertNoConflictingLiveTowerOwner(
-  store: TowerStore,
-  sessionContext: Pick<ISessionContext, 'sessionId'>,
-  sessions: Pick<ISessionManager, 'get'>,
-  message: (owner: string) => string,
-): Promise<void> {
-  const priorOwner = await store.load().then(
-    (state) => state.sessionId,
-    () => undefined,
-  );
-  if (
-    priorOwner !== undefined &&
-    priorOwner !== sessionContext.sessionId &&
-    sessions.get(priorOwner) !== undefined
-  ) {
-    throw new TowerProtocolError(message(priorOwner));
-  }
-}
 
 export function callerName(agentId: string, store: TowerStore, state: TowerState): string {
   return store.resolveCallerName(state, agentId);

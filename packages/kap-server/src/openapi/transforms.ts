@@ -120,10 +120,8 @@ interface SessionActionDoc {
   readonly errorData?: Readonly<Record<number, z.ZodType>>;
 }
 
-type ExperimentalSessionAction = 'predict-prompt' | 'cancel-prompt-prediction';
-
 const sessionActionDocs: Readonly<
-  Record<Exclude<SessionAction, ExperimentalSessionAction>, SessionActionDoc>
+  Record<SessionAction, SessionActionDoc>
 > = {
   fork: { response: forkSessionResponseSchema, body: forkSessionRequestSchema },
   compact: { response: compactSessionResponseSchema, body: compactSessionBodySchema },

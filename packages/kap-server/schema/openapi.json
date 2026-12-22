@@ -3211,6 +3211,30 @@
         ],
         "type": "object"
       },
+      "GetPluginsResponseOkDiagnostics": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "severity": {
+              "enum": [
+                "error",
+                "warn",
+                "info"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "severity",
+            "message"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "GetPluginsResponseOkGithub": {
         "additionalProperties": false,
         "properties": {
@@ -3406,6 +3430,7 @@
           "source": {
             "enum": [
               "local-path",
+              "local-zip",
               "zip-url",
               "github"
             ],
@@ -5519,6 +5544,110 @@
             "type": "object"
           }
         ]
+      },
+      "PostPluginsInstallOperationsCancelResponseOkOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "logs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "stage",
+                "message"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/GetPluginsResponsePlugin"
+          },
+          "stage": {
+            "enum": [
+              "queued",
+              "resolving",
+              "downloading",
+              "verifying",
+              "extracting",
+              "activating",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "cancelling",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "stage",
+          "logs",
+          "started_at"
+        ],
+        "type": "object"
+      },
+      "PostPluginsInstallOperationsResponseOk": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              0
+            ],
+            "type": "number"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PostPluginsInstallOperationsCancelResponseOkOperation"
+          },
+          "details": {},
+          "msg": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "msg",
+          "data",
+          "request_id"
+        ],
+        "type": "object"
       },
       "PostProvidersActionResponseOk": {
         "additionalProperties": false,
@@ -13327,6 +13456,10 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "expected_digest": {
+                        "pattern": "^[0-9a-f]{12}(?:[0-9a-f]{52})?$",
+                        "type": "string"
+                      },
                       "source": {
                         "minLength": 1,
                         "type": "string"
@@ -13349,6 +13482,10 @@
                         "type": "string"
                       },
                       "marketplace_id": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "marketplace_source": {
                         "minLength": 1,
                         "type": "string"
                       }
@@ -13422,10 +13559,373 @@
         ]
       }
     },
+    "/api/v1/plugins/inspect": {
+      "post": {
+        "description": "Inspect a custom plugin source without installing or executing it",
+        "operationId": "inspectPluginSource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "locale": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "source": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            0
+                          ],
+                          "type": "number"
+                        },
+                        "data": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "agent_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "already_installed": {
+                              "type": "boolean"
+                            },
+                            "author_name": {
+                              "type": "string"
+                            },
+                            "command_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "diagnostics": {
+                              "$ref": "#/components/schemas/GetPluginsResponseOkDiagnostics"
+                            },
+                            "digest": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "display_name": {
+                              "type": "string"
+                            },
+                            "homepage": {
+                              "type": "string"
+                            },
+                            "hook_count": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "license": {
+                              "type": "string"
+                            },
+                            "mcp_servers": {
+                              "$ref": "#/components/schemas/GetPluginsResponseOkMcpServers"
+                            },
+                            "skill_instructions_bytes": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "skills": {
+                              "$ref": "#/components/schemas/GetPluginsResponseOkSkills"
+                            },
+                            "source": {
+                              "enum": [
+                                "local-path",
+                                "local-zip",
+                                "zip-url",
+                                "github"
+                              ],
+                              "type": "string"
+                            },
+                            "source_label": {
+                              "type": "string"
+                            },
+                            "source_ref": {
+                              "type": "string"
+                            },
+                            "system_prompt_bytes": {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "display_name",
+                            "source",
+                            "source_label",
+                            "digest",
+                            "already_installed",
+                            "agent_count",
+                            "command_count",
+                            "hook_count",
+                            "system_prompt_bytes",
+                            "skill_instructions_bytes",
+                            "skills",
+                            "mcp_servers",
+                            "diagnostics"
+                          ],
+                          "type": "object"
+                        },
+                        "details": {},
+                        "msg": {
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data",
+                        "request_id"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorValidationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorFsPathNotFound"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/install-operations": {
+      "post": {
+        "description": "Start or reuse a tracked custom plugin installation before returning",
+        "operationId": "startPluginInstallOperation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_digest": {
+                    "pattern": "^[0-9a-f]{12}(?:[0-9a-f]{52})?$",
+                    "type": "string"
+                  },
+                  "request_id": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "source": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "source"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostPluginsInstallOperationsResponseOk"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorValidationFailed"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/install-operations/{requestId}": {
+      "get": {
+        "description": "Read the current state and safe logs of a plugin installation operation",
+        "operationId": "getPluginInstallOperation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PostPluginsInstallOperationsResponseOk"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorPluginNotFound"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/install-operations/{requestId}/cancel": {
+      "post": {
+        "description": "Request cancellation before activation begins; returns the resulting operation snapshot",
+        "operationId": "cancelPluginInstallOperation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            0
+                          ],
+                          "type": "number"
+                        },
+                        "data": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cancelled": {
+                              "type": "boolean"
+                            },
+                            "operation": {
+                              "$ref": "#/components/schemas/PostPluginsInstallOperationsCancelResponseOkOperation"
+                            }
+                          },
+                          "required": [
+                            "cancelled",
+                            "operation"
+                          ],
+                          "type": "object"
+                        },
+                        "details": {},
+                        "msg": {
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "msg",
+                        "data",
+                        "request_id"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorPluginNotFound"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
     "/api/v1/plugins/marketplace": {
       "get": {
         "description": "List the plugin marketplace catalog merged with live install state",
         "operationId": "listPluginMarketplace",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -13663,6 +14163,10 @@
                   "marketplace_id": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "marketplace_source": {
+                    "minLength": 1,
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -13742,6 +14246,63 @@
         ]
       }
     },
+    "/api/v1/plugins/trash/clear": {
+      "post": {
+        "description": "Permanently delete copies kept in the recoverable plugin trash",
+        "operationId": "clearPluginTrash",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "number"
+                    },
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "removed": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "removed"
+                      ],
+                      "type": "object"
+                    },
+                    "details": {},
+                    "msg": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "msg",
+                    "data",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
     "/api/v1/plugins/{tail}": {
       "get": {
         "description": "Get an installed plugin and its declared capabilities",
@@ -13794,28 +14355,7 @@
                               "type": "string"
                             },
                             "diagnostics": {
-                              "items": {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "message": {
-                                    "type": "string"
-                                  },
-                                  "severity": {
-                                    "enum": [
-                                      "error",
-                                      "warn",
-                                      "info"
-                                    ],
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "severity",
-                                  "message"
-                                ],
-                                "type": "object"
-                              },
-                              "type": "array"
+                              "$ref": "#/components/schemas/GetPluginsResponseOkDiagnostics"
                             },
                             "display_name": {
                               "type": "string"
@@ -13892,6 +14432,7 @@
                             "source": {
                               "enum": [
                                 "local-path",
+                                "local-zip",
                                 "zip-url",
                                 "github"
                               ],
@@ -13987,6 +14528,79 @@
                     },
                     {
                       "$ref": "#/components/schemas/ErrorValidationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorPluginNotFound"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{tail}/mcp-servers/{server}": {
+      "post": {
+        "description": "Enable or disable one MCP server declared by an installed plugin",
+        "operationId": "setPluginMcpServerEnabled",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tail",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PutHostsResponseOk"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorValidationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorMcpServerNotFound"
                     },
                     {
                       "$ref": "#/components/schemas/ErrorPluginNotFound"

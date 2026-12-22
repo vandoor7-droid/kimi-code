@@ -19,10 +19,6 @@ import {
     modelPolicyViolation,
     type ManagedModelsPolicy,
 } from '#/app/managedPolicy/managedPolicy';
-import {
-    IModelSystemPromptService,
-    type ModelSystemPrompt,
-} from '#/app/modelSystemPrompt/modelSystemPrompt';
 import { IPluginService } from '#/features/plugin/app/plugin';
 import { EnvironmentWorkspaceView } from '#/environment/environmentWorkspaceView';
 import { Error2, ErrorCodes } from '#/errors';
@@ -179,7 +175,6 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
     @IInstantiationService private readonly instantiation: IInstantiationService,
     @IManagedPolicyService private readonly managedPolicy: IManagedPolicyService,
     @ISessionSnapshotService private readonly sessionSnapshots: ISessionSnapshotService,
-    @IModelSystemPromptService private readonly modelSystemPrompt?: IModelSystemPromptService,
   ) {
     super();
     this.states.contributeState(profileAgentsMdWarningKey);
@@ -448,24 +443,9 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
       this.assertThinkingEffortSupported(input.thinking, model, alias);
     }
     await this.sessionToolPolicy.ready;
-    const [modelSystemPrompt, baseContext] = await Promise.all([
-      this.resolveModelSystemPrompt(model),
-      this.buildSystemPromptContext(profile),
-    ]);
-    const context = {
-      ...baseContext,
-      builtinInstructions: modelSystemPrompt?.systemPrompt,
-    };
+    const context = await this.buildSystemPromptContext(profile);
     this.assertBindable(profile.name, current?.profileName);
     const rendered = renderAgentProfilePrompt(profile, context);
-    if (modelSystemPrompt !== undefined && rendered.builtinInstructionsApplied === true) {
-      this.telemetry.track2('model_system_prompt_applied', {
-        model: alias,
-        ...(modelSystemPrompt.configVersion === undefined
-          ? {}
-          : { config_version: modelSystemPrompt.configVersion }),
-      });
-    }
     this.activeProfile = profile;
     this.cacheAgentsMdWarning(context);
     const thinkingLevel = this.resolveThinkingEffort(
@@ -502,18 +482,6 @@ export class AgentProfileService extends Disposable implements IAgentProfileServ
 
   resolveModel(alias: string): ProfileSetModelResult {
     return { model: alias, providerName: this.assertModelAllowed(alias).providerName };
-  }
-
-  private async resolveModelSystemPrompt(model: Model): Promise<ModelSystemPrompt | undefined> {
-    if (this.modelSystemPrompt === undefined || this.scopeContext.agentId !== MAIN_AGENT_ID) {
-      return undefined;
-    }
-    const { displayName } = await this.identity.resolved();
-    const hostDisplayName = this.bootstrap.args.displayName?.trim();
-    const expectedDisplayName =
-      hostDisplayName === undefined || hostDisplayName.length === 0 ? undefined : hostDisplayName;
-    if (displayName !== expectedDisplayName) return undefined;
-    return this.modelSystemPrompt.resolveForModel(model);
   }
 
   resolveThinkingLevel(level: string, current?: ProfileBindingSnapshot): string {

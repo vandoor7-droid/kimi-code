@@ -1,0 +1,44 @@
+{
+  "$schema": "https://statics.kimi.ai/catalog/schemas/kimi.plugin.schema.json",
+  "name": "kimi-word",
+  "version": "0.4.21",
+  "description": "Kimi's DOCX document toolkit.",
+  "keywords": [
+    "word",
+    "docx",
+    "文档",
+    "办公",
+    "office",
+    "document"
+  ],
+  "author": "陈映江",
+  "homepage": "https://www.kimi.com",
+  "license": "LicenseRef-Moonshot-AI-Skill",
+  "skills": "./skills/",
+  "skillInstructions": "This plugin provides the kimi-word skill (Word document processing). Load the skill when the user asks to create, edit, convert, repair, or review .docx / Word documents. Always invoke the skill's scripts through the interpreter (e.g. python scripts/xxx.py); do not rely on the executable bit. Before editing a user's existing document, confirm the scope of changes first; do not fabricate document content out of thin air — write only from user-provided material and actual tool output.",
+  "interface": {
+    "defaultLocale": "zh-CN",
+    "locales": "./locales/",
+    "displayName": "Word",
+    "shortDescription": "Word 文档处理工具",
+    "longDescription": "创建和编辑 Word 文档，支持批注、修订追踪、无损编辑等。",
+    "developerName": "陈映江",
+    "websiteURL": "https://www.kimi.com",
+    "iconUrl": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/kimi-word/d55a9d57ba178024.png",
+    "iconUrlDark": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/kimi-word/a87c3a999659fecd.png",
+    "category": "PRODUCTIVITY",
+    "brandColor": {
+      "light": "#1783FF",
+      "dark": "#1783FF"
+    },
+    "tryPrompts": [
+      "创建一份新员工入职指南"
+    ],
+    "skillOverrides": {
+      "kimi-word": {
+        "displayName": "Word 文档编辑",
+        "description": "创建、编辑与修复Word文档,支持批注、修订追踪与Markdown转换。"
+      }
+    }
+  }
+}

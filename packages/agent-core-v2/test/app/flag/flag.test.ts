@@ -285,22 +285,22 @@ describe('FlagService', () => {
     const parsed = experimentalFromToml({
       notify_user: true,
       wait_for: true,
-      prompt_prediction: true,
+      session_mentions: true,
       tower: false,
       desktop: {
-        prompt_prediction: false,
+        session_mentions: false,
       },
     });
     expect(parsed).toEqual({
       cli: {
         notify_user: true,
         wait_for: true,
-        prompt_prediction: true,
+        session_mentions: true,
         tower: false,
       },
       desktop: {
         wait_for: true,
-        prompt_prediction: false,
+        session_mentions: false,
         tower: false,
       },
     });

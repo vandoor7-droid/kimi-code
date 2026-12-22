@@ -1,0 +1,41 @@
+{
+  "displayName": "Mobile App Building",
+  "shortDescription": "iOS Android WeChat",
+  "longDescription": "Build and modify native iOS, Android and WeChat apps on macOS and Windows. iOS requires macOS and full Xcode. Deliver source and current build artifacts with core-flow verification. Try supported browser preview by default. Verify required text input in the delivered window arrangement; use the same native viewer when browser input is unavailable. Bounded browser recovery never blocks native delivery. The WeChat browser mirror requires a qualified macOS IDE; Windows uses the native IDE.",
+  "developerName": "Moonshot AI",
+  "tryPrompts": [
+    "Build me an iOS expense tracker app",
+    "Build me a native Android pomodoro app",
+    "Build me a check-in WeChat mini program"
+  ],
+  "skillOverrides": {
+    "ios-app-building": {
+      "displayName": "iOS App Builder",
+      "description": "Native SwiftUI iOS development and delivery guidance; local builds and Xcode Simulator verification require macOS and full Xcode."
+    },
+    "android-app-building": {
+      "displayName": "Android App Builder",
+      "description": "Native Kotlin/Gradle Android development with device and emulator install verification, APK delivery."
+    },
+    "wechat-miniprogram-building": {
+      "displayName": "WeChat Mini Program Builder",
+      "description": "Develop native WeChat mini programs and check compilation, verify in the IDE or on a phone when available, and support phone preview or release with the required credentials. Use only when WeChat is explicit or established by an existing project; confirm the platform before loading this skill otherwise."
+    },
+    "ios-app-intents": {
+      "displayName": "iOS App Intents",
+      "description": "Add App Intents, Shortcuts, Siri, Spotlight, and widget integrations to iOS apps."
+    },
+    "app-ui-theme": {
+      "displayName": "App UI Theme",
+      "description": "Choose a visual direction suited to an iOS, Android, or WeChat mini program and check the rendered result and interactions."
+    },
+    "ios-debug": {
+      "displayName": "iOS Symptom Debug",
+      "description": "Measure and diagnose iOS memory and performance symptoms; investigate crashes here when evidence points to out-of-memory or jetsam."
+    },
+    "mobile-app-preview": {
+      "displayName": "Mobile App Simulator Preview",
+      "description": "Interact with a verified, running iOS Simulator or Android Emulator app in a local browser preview; offer a download when the corresponding build artifact is available."
+    }
+  }
+}

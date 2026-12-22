@@ -137,8 +137,6 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
   private readonly pasteInputQueue: string[] = [];
   private argumentHints: ReadonlyMap<string, string> = new Map();
   private skillCommandNames: ReadonlySet<string> = new Set();
-  private promptPrediction: string | undefined;
-  private promptPredictionPlaceholder: (() => string | undefined) | undefined;
   private currentSubmitKey: SubmitKey = 'enter';
   private floatingAutocomplete = false;
 
@@ -169,26 +167,6 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
 
   setSkillCommandNames(names: ReadonlySet<string>): void {
     this.skillCommandNames = names;
-  }
-
-  setPromptPrediction(text: string | undefined): void {
-    this.promptPrediction = text;
-  }
-
-  setPromptPredictionPlaceholder(provider: (() => string | undefined) | undefined): void {
-    this.promptPredictionPlaceholder = provider;
-  }
-
-  getPromptPrediction(): string | undefined {
-    return this.promptPrediction;
-  }
-
-  acceptPromptPrediction(): boolean {
-    const text = this.promptPrediction;
-    if (text === undefined || this.getText().trim().length > 0) return false;
-    this.promptPrediction = undefined;
-    this.setText(text);
-    return true;
   }
 
   constructor(tui: TUI, options: CustomEditorOptions = {}) {
@@ -334,18 +312,6 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
       const line = lines[firstContentIdx];
       if (line !== undefined) {
         lines[firstContentIdx] = injectArgumentHint(line, hint, this.getText().length, width);
-      }
-    }
-    const predictionPlaceholder = this.promptPredictionPlaceholder?.();
-    if (
-      predictionPlaceholder !== undefined &&
-      this.inputMode === 'prompt' &&
-      this.getText().trim().length === 0 &&
-      !this.hasAutocompleteActivity()
-    ) {
-      const line = lines[firstContentIdx];
-      if (line !== undefined) {
-        lines[firstContentIdx] = injectPromptPrediction(line, predictionPlaceholder, width);
       }
     }
     const firstContent = lines[firstContentIdx];
@@ -750,22 +716,6 @@ function injectArgumentHint(
     line,
     insertAt,
     currentTheme.fg('textDim', trimmed),
-    visibleWidth(trimmed),
-  );
-}
-
-function injectPromptPrediction(line: string, prediction: string, width: number): string {
-  const { insertAt, cursorCells } = findCursorAnchor(line, EDITOR_LEFT_PADDING);
-  const contentWidth = Math.max(1, width - EDITOR_LEFT_PADDING * 2);
-  const available = contentWidth - cursorCells;
-  if (available <= 0) return line;
-  const preview = prediction.replaceAll(/\s+/g, ' ').trim();
-  const trimmed = truncateToWidth(preview, available, '…');
-  if (trimmed.length === 0) return line;
-  return injectTextAfterCursor(
-    line,
-    insertAt,
-    currentTheme.fg('textMuted', trimmed),
     visibleWidth(trimmed),
   );
 }

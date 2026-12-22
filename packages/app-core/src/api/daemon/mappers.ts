@@ -13,9 +13,11 @@ import type {
   AppMcpServerLocator,
   AppModel,
   AppPluginCapabilities,
+  AppPluginInstallOperation,
   AppPluginMarketplaceEntry,
   AppPluginMcpServerInfo,
   AppPluginSkillInfo,
+  AppPluginSourceInspection,
   AppPluginSummary,
   AppProvider,
   AppQueuedInput,
@@ -63,9 +65,11 @@ import type {
   WireMcpAuthStatus,
   WireMcpServerLocator,
   WirePluginCapabilities,
+  WirePluginInstallOperation,
   WirePluginMarketplaceEntry,
   WirePluginMcpServerInfo,
   WirePluginSkillInfo,
+  WirePluginSourceInspection,
   WirePluginSummary,
   WireTaskState,
   WireFsEntry,
@@ -799,6 +803,35 @@ export function toAppPluginCapabilities(wire: WirePluginCapabilities): AppPlugin
   return {
     skills: wire.skills.map(toAppPluginSkillInfo),
     mcpServers: wire.mcp_servers.map(toAppPluginMcpServerInfo),
+  };
+}
+
+export function toAppPluginInstallOperation(wire: WirePluginInstallOperation): AppPluginInstallOperation {
+  return { requestId: wire.request_id, status: wire.status, stage: wire.stage, logs: wire.logs.map((entry) => ({ ...entry })), startedAt: wire.started_at, finishedAt: wire.finished_at, error: wire.error, result: wire.result === undefined ? undefined : toAppPluginSummary(wire.result) };
+}
+
+export function toAppPluginSourceInspection(wire: WirePluginSourceInspection): AppPluginSourceInspection {
+  return {
+    id: wire.id,
+    displayName: wire.display_name,
+    version: wire.version,
+    description: wire.description,
+    authorName: wire.author_name,
+    homepage: wire.homepage,
+    license: wire.license,
+    source: wire.source,
+    sourceLabel: wire.source_label,
+    sourceRef: wire.source_ref,
+    digest: wire.digest,
+    alreadyInstalled: wire.already_installed,
+    agentCount: wire.agent_count,
+    commandCount: wire.command_count,
+    hookCount: wire.hook_count,
+    systemPromptBytes: wire.system_prompt_bytes,
+    skillInstructionsBytes: wire.skill_instructions_bytes,
+    skills: wire.skills.map(toAppPluginSkillInfo),
+    mcpServers: wire.mcp_servers.map(toAppPluginMcpServerInfo),
+    diagnostics: wire.diagnostics.map(value => ({ severity: value.severity, message: value.message })),
   };
 }
 

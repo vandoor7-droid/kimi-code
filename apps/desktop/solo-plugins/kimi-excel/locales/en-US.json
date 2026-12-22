@@ -1,0 +1,15 @@
+{
+  "displayName": "Excel",
+  "shortDescription": "Spreadsheet modeling",
+  "longDescription": "Advanced spreadsheet work, plus financial modeling workflows: three-statement models, DCF valuation, and comparable company analysis.",
+  "developerName": "陈映江",
+  "tryPrompts": [
+    "Create a budget spreadsheet that totals income and expenses"
+  ],
+  "skillOverrides": {
+    "kimi-excel": {
+      "displayName": "Excel Spreadsheet Tools",
+      "description": "Creates and analyzes Excel spreadsheets with formulas, charts, and conditional formatting, plus financial modeling like DCF."
+    }
+  }
+}

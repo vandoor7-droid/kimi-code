@@ -18,8 +18,6 @@ import { BusinessSystemPromptService } from '#/app/businessSystemPrompt/business
 import type { CompositionModule } from '#/app/composition/module';
 import { IKimiCodeClientConfigService } from '#/app/kimiCodeClientConfig/kimiCodeClientConfig';
 import { KimiCodeClientConfigService } from '#/app/kimiCodeClientConfig/kimiCodeClientConfigService';
-import { IModelSystemPromptService } from '#/app/modelSystemPrompt/modelSystemPrompt';
-import { ModelSystemPromptService } from '#/app/modelSystemPrompt/modelSystemPromptService';
 import { IFileEditService } from '#/app/edit/fileEdit';
 import { FileEditService } from '#/app/edit/fileEditService';
 import { IFileService } from '#/app/file/fileService';
@@ -48,7 +46,6 @@ export function profileModule(): CompositionModule {
       add(ISkillDiscovery, InMemorySkillDiscovery, ScopeActivation.OnScopeCreated, 'skillCatalog');
       add(IKimiCodeClientConfigService, KimiCodeClientConfigService, ScopeActivation.OnScopeCreated, 'kimiCodeClientConfig');
       add(IBusinessSystemPromptService, BusinessSystemPromptService, ScopeActivation.OnScopeCreated, 'businessSystemPrompt');
-      add(IModelSystemPromptService, ModelSystemPromptService, ScopeActivation.OnScopeCreated, 'modelSystemPrompt');
       add(IFileService, FileServiceImpl, ScopeActivation.OnScopeCreated, 'file');
       add(IFileEditService, FileEditService, ScopeActivation.OnScopeCreated, 'edit');
     },

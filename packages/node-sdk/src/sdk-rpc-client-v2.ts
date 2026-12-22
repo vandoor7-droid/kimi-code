@@ -140,7 +140,6 @@ import { ContextClear } from '@moonshot-ai/agent-core-v2/agent/contextMemory/con
 import { IEventDispatcher } from '@moonshot-ai/agent-core-v2/state/eventDispatcher';
 import { historyEntryFromContext } from '@moonshot-ai/agent-core-v2/agent/loop/history';
 import { agentTaskInfo } from '@moonshot-ai/agent-core-v2/features/task/agent/handler';
-import type { PromptPredictionCancelReason } from '@moonshot-ai/agent-core-v2/features/promptPrediction/promptPrediction';
 import { AgentStatusUpdated } from '@moonshot-ai/agent-core-v2/features/usage/agent/usageEvents';
 import { ITowerRateLimitService } from '@moonshot-ai/agent-core-v2/features/tower/towerRateLimit';
 import { readTowerStatusSummary } from '@moonshot-ai/agent-core-v2/features/tower/sandbox/ops/statusReader';
@@ -2879,27 +2878,6 @@ export class SDKRpcClientV2 extends SDKRpcClientBase {
     });
   }
 
-  override async predictNextPrompt(input: {
-    sessionId: string;
-    predictionId: string;
-    expectedTurnId: number;
-  }): Promise<string | null> {
-    this.requireLiveSession(input.sessionId);
-    return this.klient.session(input.sessionId).predictNextPrompt({
-      predictionId: input.predictionId,
-      expectedTurnId: input.expectedTurnId,
-    });
-  }
-
-  override async cancelPromptPrediction(input: {
-    sessionId: string;
-    predictionId: string;
-    reason?: PromptPredictionCancelReason;
-  }): Promise<boolean> {
-    this.requireLiveSession(input.sessionId);
-    return this.klient.session(input.sessionId).cancelPromptPrediction(input.predictionId, input.reason);
-  }
-
   /**
    * Through the agent scope (`IAgentSwarmService.enter` / `.exit`) — no
    * klient facade exists. The v2 service is the port of v1's `SwarmMode`:
@@ -3595,4 +3573,3 @@ const NOTHING_GATED: Omit<WorkspaceTrustInfo, 'trusted' | 'projectRoot'> = {
   warnings: [],
   instructionSources: { agentsMdPaths: [], skills: [], agentProfiles: [], paths: [] },
 };
-

@@ -242,12 +242,12 @@ describe('SessionUsageService (wire-backed)', () => {
     expect('payload' in records[0]!).toBe(false);
   });
 
-  it('marks turn and prediction scopes without adding prediction to currentTurn', async () => {
+  it('marks turn and operation scopes without adding operation usage to currentTurn', async () => {
     await svc.record(agent, 'model-a', a1, { type: 'turn', turnId: 7, step: 2 });
     await svc.record(agent, 'model-a', a2, {
       type: 'operation',
       turnId: 7,
-      requestKind: 'prompt_prediction',
+      requestKind: 'full_compaction',
     });
 
     expect(svc.status(agent).currentTurn).toEqual(a1);
@@ -266,7 +266,7 @@ describe('SessionUsageService (wire-backed)', () => {
         agentId: 'test-agent',
         model: 'model-a',
         usage: a2,
-        usageScope: 'prediction',
+        usageScope: 'session',
         time: expect.any(Number),
       },
     ]);
@@ -530,7 +530,6 @@ describe('AgentCacheProbeService after the agent is loaded from its records', ()
 
   it.each([
     ['a compaction', { type: 'operation', turnId: 2, requestKind: 'compaction' }],
-    ['a prompt prediction', { type: 'operation', turnId: 1, requestKind: 'prompt_prediction' }],
   ] as const)('stays silent when the first request after the load is %s', async (_name, source) => {
     const { fresh, track2 } = await loadWithEarlierUsage(`probe-resume-${source.requestKind}`);
 

@@ -316,42 +316,6 @@ describe('CustomEditor @ mention completion refresh', () => {
   });
 });
 
-describe('CustomEditor Tab key handling', () => {
-  it('keeps native completion closed and accepts a full prediction beyond its narrow preview', async () => {
-    const previousLevel = chalk.level;
-    chalk.level = 3;
-    onTestFinished(() => {
-      chalk.level = previousLevel;
-    });
-    const editor = makeEditor();
-    const provider = providerReturning([{ value: '@src/file.ts', label: 'file.ts' }]);
-    editor.setAutocompleteProvider(provider);
-
-    editor.handleInput('\t');
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    await flushAutocomplete();
-
-    expect(provider.getSuggestions).not.toHaveBeenCalled();
-    expect(editor.isShowingAutocomplete()).toBe(false);
-
-    const prediction = '请继续修复这个很长的 English prompt prediction，不要截断原文\n第二行也要保留';
-    editor.focused = true;
-    editor.setPromptPrediction(prediction);
-    editor.setPromptPredictionPlaceholder(() => prediction);
-    const rendered = editor.render(24);
-    const output = rendered.join('\n');
-    const muted = currentTheme.fg('textMuted', 'x').split('x')[0]!;
-    expect(rendered.every((line) => visibleWidth(line) <= 24)).toBe(true);
-    expect(output).toContain('…');
-    expect(output).toContain(muted);
-    expect(output).toContain(CURSOR_MARKER);
-    expect(output).toContain(`${FAKE_CURSOR_START} ${FAKE_CURSOR_END}`);
-    expect(output.indexOf(FAKE_CURSOR_END)).toBeLessThan(output.indexOf('请继续'));
-    expect(editor.acceptPromptPrediction()).toBe(true);
-    expect(editor.getText()).toBe(prediction);
-    expect(editor.getPromptPrediction()).toBeUndefined();
-  });
-});
 
 describe('CustomEditor slash argument hint', () => {
   const stripAnsi = (s: string): string => s.replaceAll(/\u001B\[[0-9;]*m/g, '');

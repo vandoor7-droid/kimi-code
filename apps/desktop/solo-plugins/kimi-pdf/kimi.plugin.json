@@ -1,0 +1,45 @@
+{
+  "$schema": "https://statics.kimi.ai/catalog/schemas/kimi.plugin.schema.json",
+  "name": "kimi-pdf",
+  "version": "0.2.21",
+  "description": "PDF reports and papers with formulas, charts, and citations.",
+  "keywords": [
+    "pdf",
+    "报告",
+    "排版",
+    "提取",
+    "合并",
+    "表单",
+    "document"
+  ],
+  "author": "陈映江",
+  "homepage": "https://www.kimi.com",
+  "license": "LicenseRef-Moonshot-AI-Skill",
+  "skills": "./skills/",
+  "skillInstructions": "This plugin provides the kimi-pdf skill (PDF creation and processing). Load the skill when the user mentions PDF or .pdf, or asks to generate PDF reports/papers, extract text/tables from PDFs, fill forms, or merge/split/rotate/crop pages. Creation goes through the ReportLab or md2pdf route; processing goes through the process route — choose according to the skill's routing table. Always invoke the skill's scripts through the interpreter (python scripts/pdf.py); do not rely on the executable bit. Before delivery, run the script's inspect to check the finished PDF.",
+  "interface": {
+    "defaultLocale": "zh-CN",
+    "locales": "./locales/",
+    "displayName": "PDF",
+    "shortDescription": "PDF 文档处理",
+    "longDescription": "适合创建论文与报告，支持公式、图表和引用等等。",
+    "developerName": "陈映江",
+    "websiteURL": "https://www.kimi.com",
+    "iconUrl": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/kimi-pdf/7cb1a5f467478ff6.png",
+    "iconUrlDark": "https://kimi-img.moonshot.cn/pub/slides/kimi-fs/catalog/kimi-pdf/ebad0500fce66545.png",
+    "category": "PRODUCTIVITY",
+    "brandColor": {
+      "light": "#FF7D60",
+      "dark": "#FF7D60"
+    },
+    "tryPrompts": [
+      "生成一份包含公式、图表和参考文献的研究报告"
+    ],
+    "skillOverrides": {
+      "kimi-pdf": {
+        "displayName": "PDF 创建与处理",
+        "description": "创建带公式、图表与引用的论文报告，并支持PDF提取、合并、表单填写等处理。"
+      }
+    }
+  }
+}

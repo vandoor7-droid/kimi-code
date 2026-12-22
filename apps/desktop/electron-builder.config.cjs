@@ -15,10 +15,10 @@ if (canary && preview) throw new Error('Canary and Preview builds are mutually e
 const iconChannel = preview ? 'preview' : canary ? 'canary' : null;
 
 const artifactName = preview
-  ? 'KimiCodePreview-${version}-${os}-${arch}.${ext}'
+  ? 'KimiCodeSoloPreview-${version}-${os}-${arch}.${ext}'
   : canary
-  ? 'KimiCodeCanary-${version}-${os}-${arch}.${ext}'
-  : 'KimiCode-${version}-${os}-${arch}.${ext}';
+  ? 'KimiCodeSoloCanary-${version}-${os}-${arch}.${ext}'
+  : 'KimiCodeSolo-${version}-${os}-${arch}.${ext}';
 
 async function embedTahoeIconCatalog(context) {
   if (context.electronPlatformName !== 'darwin') return;
@@ -97,21 +97,20 @@ function injectLinuxMetainfo(context) {
 }
 
 module.exports = {
-  appId: preview ? 'com.kimi.code.desktop.preview' : canary ? 'com.kimi.code.desktop.canary' : 'com.kimi.code.desktop',
-  productName: preview ? 'Kimi Code Preview' : canary ? 'Kimi Code Canary' : 'Kimi Code',
-  copyright: 'Copyright © Moonshot AI',
+  appId: preview ? 'com.kimi.solo.desktop.preview' : canary ? 'com.kimi.solo.desktop.canary' : 'com.kimi.solo.desktop',
+  productName: preview ? 'Kimi Code Solo Preview' : canary ? 'Kimi Code Solo Canary' : 'Kimi Code Solo',
+  copyright: 'Copyright © Kimi Code Solo contributors',
 
   afterPack: async (context) => {
     await embedTahoeIconCatalog(context);
-    patchCanaryUpdateConfig(context);
     injectLinuxMetainfo(context);
   },
 
   protocols: preview
     ? []
     : canary
-      ? [{ name: 'Kimi Code Canary', role: 'Viewer', schemes: ['kimi-code-canary'] }]
-      : [{ name: 'Kimi Code', role: 'Viewer', schemes: ['kimi-code'] }],
+      ? [{ name: 'Kimi Code Solo Canary', role: 'Viewer', schemes: ['kimi-code-solo-canary'] }]
+      : [{ name: 'Kimi Code Solo', role: 'Viewer', schemes: ['kimi-code-solo'] }],
 
   directories: {
     output: 'dist-app',
@@ -129,18 +128,11 @@ module.exports = {
 
   files: ['out/**', 'package.json'],
 
-  publish: preview
-    ? null
-    : [
-        {
-          provider: 'generic',
-          url: 'https://code.kimi.com/kimi-code/desktop/',
-          channel: canary ? 'canary' : 'latest',
-        },
-      ],
+  publish: null,
 
   extraResources: [
     { from: 'desktop-dist', to: 'desktop-dist' },
+    { from: 'solo-plugins', to: 'solo-plugins', filter: ['**/*', '!.cache/**', '!.solo-plugin-cache/**'] },
     { from: path.resolve(path.dirname(require.resolve('fabric')), '../LICENSE'), to: 'third-party-notices/fabric-LICENSE.txt' },
     { from: 'native/screenshot-window-list/dist', to: 'screenshot-window-list', filter: ['screenshot-window-list', '*.exe', '*.node'] },
     { from: 'native/clamshell-tool/dist', to: 'clamshell-tool', filter: ['clamshell-tool'] },
@@ -190,6 +182,7 @@ module.exports = {
     artifactName,
     ...(iconChannel ? { icon: `build/icon-${iconChannel}.ico` } : {}),
     extraResources: [
+      { from: 'solo-plugins', to: 'solo-plugins', filter: ['**/*', '!.cache/**', '!.solo-plugin-cache/**'] },
       { from: iconChannel ? `build/icon-${iconChannel}.ico` : 'build/icon.ico', to: 'build/icon.ico' },
       { from: 'resources-stage/windows-bash', to: 'windows-bash' },
     ],
@@ -212,7 +205,7 @@ module.exports = {
     allowToChangeInstallationDirectory: true,
   },
 
-  extraMetadata: { desktopName: canary ? 'kimi-code-canary.desktop' : 'kimi-code.desktop' },
+  extraMetadata: { desktopName: canary ? 'kimi-code-solo-canary.desktop' : 'kimi-code-solo.desktop' },
 
   linux: {
     syncDesktopName: true,

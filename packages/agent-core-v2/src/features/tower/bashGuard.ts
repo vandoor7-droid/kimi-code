@@ -5,7 +5,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BashParseResult, BashSyntaxNode } from '#/app/bashParser/bashParser';
 import { normalizeBashCommandName as normalizeCommandName } from '#/app/bashParser/bashParser';
 
-import { COMMS_DIR, TOWER_ROOT, WORKTREES_DIR } from './protocol/paths';
+import { COMMS_DIR, TOWER_INSTANCES_DIR, TOWER_ROOT, WORKTREES_DIR } from './protocol/paths';
 
 export const TOWER_BASH_GUARD_PARSE_OPTIONS = { timeoutMs: 500, maxNodes: 10_000 } as const;
 
@@ -32,6 +32,7 @@ interface TowerLayout {
   readonly towerRoot: string;
   readonly commsDir: string;
   readonly worktreesDir: string;
+  readonly instancesDir: string;
 }
 
 interface GuardContext {
@@ -72,6 +73,7 @@ function towerLayout(mainCheckout: string): TowerLayout {
     towerRoot: join(root, TOWER_ROOT),
     commsDir: join(root, COMMS_DIR),
     worktreesDir: join(root, WORKTREES_DIR),
+    instancesDir: join(root, TOWER_INSTANCES_DIR),
   };
 }
 
@@ -282,7 +284,9 @@ function analyzeGitClean(
   if (dryRun || interactive || forceCount === 0) return undefined;
   if (!ignored) return undefined;
   if (pathspecs.length === 0) {
-    return isWithinOrEqual(layout.commsDir, gitCwd) ? gitCleanVeto() : undefined;
+    return isWithinOrEqual(layout.commsDir, gitCwd) || isWithinOrEqual(layout.instancesDir, gitCwd)
+      ? gitCleanVeto()
+      : undefined;
   }
   const gitCwdSlotDepth = slotDepth(gitCwd, layout.worktreesDir);
   for (const spec of pathspecs) {
@@ -303,9 +307,8 @@ function analyzeGitReset(
 ): string | undefined {
   if (!args.includes('--hard')) return undefined;
   if (!isWithinOrEqual(gitCwd, layout.mainCheckout)) return undefined;
-  if (isWithinOrEqual(gitCwd, layout.worktreesDir) && !pathsEqual(gitCwd, layout.worktreesDir)) {
-    return undefined;
-  }
+  if (isWithinOrEqual(gitCwd, layout.worktreesDir) && !pathsEqual(gitCwd, layout.worktreesDir)) return undefined;
+  if (isInstanceWorktree(gitCwd, layout.instancesDir)) return undefined;
   return gitResetVeto();
 }
 
@@ -342,6 +345,9 @@ type OperandBucket = 'comms' | 'tower-ancestor' | 'protected-interior' | undefin
 
 function operandBucket(abs: string, layout: TowerLayout): OperandBucket {
   if (isWithinOrEqual(abs, layout.commsDir)) return 'comms';
+  if (isWithinOrEqual(abs, layout.instancesDir)) {
+    return isInstanceWorktree(abs, layout.instancesDir) ? undefined : 'comms';
+  }
   if (isWithinOrEqual(layout.towerRoot, abs)) return 'tower-ancestor';
   if (!isWithinOrEqual(abs, layout.towerRoot)) return undefined;
   const depth = slotDepth(abs, layout.worktreesDir);
@@ -362,6 +368,13 @@ function slotDepth(path: string, worktreesDir: string): number | undefined {
   if (rel === '') return 0;
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
   return rel.split(sep).length;
+}
+
+function isInstanceWorktree(path: string, instancesDir: string): boolean {
+  const rel = relative(instancesDir, path);
+  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
+  const segments = rel.split(sep);
+  return segments.length >= 4 && segments[1] === 'worktrees' && segments[2]!.length > 0;
 }
 
 function resolveOperand(cwd: string, operand: string): string {

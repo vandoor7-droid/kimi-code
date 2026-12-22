@@ -34,7 +34,7 @@ const emit = defineEmits<{
   requestCuPermissions: [];
 }>();
 const { t, locale } = useI18n();
-const { loadPluginCapabilities } = usePlugins({ locale });
+const { state, loadPluginCapabilities, setMcpServerEnabled, busyKey } = usePlugins({ locale });
 
 const originLabel = computed(() => {
   if (props.sourceView === 'installed' && props.row.installedPlugin?.origin === 'custom') {
@@ -74,6 +74,7 @@ const capabilitiesKey = computed(() =>
     props.row.id,
     props.row.installedPlugin?.id ?? '',
     props.row.installedPlugin?.version ?? '',
+    props.row.installedPlugin?.enabledMcpServerCount ?? '',
     props.row.catalogEntry?.version ?? '',
     props.sourceView,
     locale.value,
@@ -124,6 +125,23 @@ async function refreshAuthorizationStatuses(): Promise<void> {
   } catch (error) {
     authorizationRefreshError.value = error instanceof Error ? error.message : String(error);
   }
+}
+
+const mcpBusy = computed(() =>
+  pluginId.value === undefined ? false : state.busy[busyKey(pluginId.value, 'mcp')] === true,
+);
+const mcpError = computed(() =>
+  pluginId.value === undefined ? undefined : state.rowErrors[pluginId.value],
+);
+
+async function toggleMcp(serverName: string, enabled: boolean): Promise<void> {
+  if (pluginId.value === undefined || mcpBusy.value) return;
+  const server = capabilities.value?.mcpServers.find((candidate) => candidate.name === serverName);
+  if (server === undefined) return;
+  const previous = server.enabled;
+  server.enabled = enabled;
+  const ok = await setMcpServerEnabled(pluginId.value, serverName, enabled);
+  if (!ok) server.enabled = previous;
 }
 
 watch([pluginId, () => props.row.installedPlugin?.version], () => {
@@ -221,6 +239,9 @@ watch([pluginId, () => props.row.installedPlugin?.version], () => {
         :plugin-id="pluginId"
         :authorization="authorization"
         :authorization-error="authorizationError"
+        :mcp-busy="mcpBusy"
+        :mcp-error="mcpError"
+        @toggle-mcp="toggleMcp"
         @authorize="authorize"
         @cancel="cancel"
         @reset="reset"

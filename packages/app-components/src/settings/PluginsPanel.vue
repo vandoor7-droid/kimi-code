@@ -8,10 +8,12 @@ import {
   SegmentedControl,
   Spinner,
 } from '@moonshot-ai/app-ui';
-import { usePlugins } from '@moonshot-ai/app-client/composables';
+import { PLUGIN_TRASH_ROW_ID, usePlugins } from '@moonshot-ai/app-client/composables';
 import { connectEventsIfNeeded } from '@moonshot-ai/app-client/client';
 import { hostsStore } from '@moonshot-ai/app-client/stores';
+import ConfirmDialog from '../dialogs/ConfirmDialog.vue';
 import AddPluginDialog from '../extensions/plugins/AddPluginDialog.vue';
+import { pluginErrorMessage } from '../extensions/plugins/pluginErrorMessage';
 import InstalledPlugins from '../extensions/plugins/InstalledPlugins.vue';
 import PluginDetails from '../extensions/plugins/PluginDetails.vue';
 import PluginMarketplace from '../extensions/plugins/PluginMarketplace.vue';
@@ -25,6 +27,8 @@ const {
   rows,
   refresh,
   clearRowErrors,
+  busyKey,
+  clearTrash,
 } = usePlugins({ locale });
 
 const {
@@ -45,9 +49,13 @@ onMounted(() => {
   void refresh(true);
 });
 
-const activeView = ref<PluginSourceView>('marketplace');
+const activeView = ref<PluginSourceView>('installed');
 const search = ref('');
 const customOpen = ref(false);
+const clearTrashOpen = ref(false);
+const clearTrashNotice = ref<string>();
+const clearTrashBusy = computed(() => state.busy[busyKey(PLUGIN_TRASH_ROW_ID, 'trash')] === true);
+const clearTrashError = computed(() => pluginErrorMessage(state.rowErrors[PLUGIN_TRASH_ROW_ID], t));
 const panelRef = ref<HTMLElement | null>(null);
 
 const { selectedRow, openDetails, closeDetails, clearDetails } = usePluginDetails({
@@ -59,13 +67,28 @@ const { selectedRow, openDetails, closeDetails, clearDetails } = usePluginDetail
   },
 });
 
+// Solo keeps third-party plugin management local; there is no hosted Official/Curated marketplace.
 const viewOptions = computed(() => [
-  { value: 'marketplace', label: t('settings.plugins.marketplace') },
   { value: 'installed', label: t('settings.plugins.myPlugins') },
+  { value: 'marketplace', label: t('settings.plugins.discover') },
 ]);
 
 function selectView(value: string): void {
   activeView.value = value === 'installed' ? 'installed' : 'marketplace';
+}
+
+function requestClearTrash(): void {
+  clearTrashNotice.value = undefined;
+  clearTrashOpen.value = true;
+}
+
+async function confirmClearTrash(): Promise<void> {
+  const removed = await clearTrash();
+  clearTrashOpen.value = false;
+  if (removed === undefined) return;
+  clearTrashNotice.value = removed > 0
+    ? t('settings.plugins.clearTrashDone', { count: removed })
+    : t('settings.plugins.clearTrashNothing');
 }
 
 function onCustomInstalled(): void {
@@ -108,6 +131,15 @@ function onCustomInstalled(): void {
             <Icon name="plus" size="md" />
             {{ t('settings.plugins.customInstall') }}
           </Button>
+          <Button
+            v-if="activeView === 'installed'"
+            variant="outline"
+            :loading="clearTrashBusy"
+            @click="requestClearTrash"
+          >
+            <Icon name="trash" size="md" />
+            {{ t('settings.plugins.clearTrash') }}
+          </Button>
         </div>
       </div>
       <AddPluginDialog
@@ -115,6 +147,8 @@ function onCustomInstalled(): void {
         @close="customOpen = false"
         @installed="onCustomInstalled"
       />
+      <p v-if="clearTrashNotice" class="pp-trash-notice" role="status">{{ clearTrashNotice }}</p>
+      <p v-else-if="clearTrashError" class="pp-trash-error" role="alert">{{ clearTrashError }}</p>
       <div v-if="state.catalogError || state.capabilitiesLoadFailed" class="pp-notice" role="status">
         <span>{{ t('settings.plugins.catalogUnavailable') }}</span>
         <Button variant="secondary" @click="refresh(true)">
@@ -158,6 +192,18 @@ function onCustomInstalled(): void {
       @details="openDetails"
     />
 
+    <ConfirmDialog
+      :open="clearTrashOpen"
+      :title="t('settings.plugins.clearTrashConfirmTitle')"
+      :message="t('settings.plugins.clearTrashConfirmMessage')"
+      :confirm-label="t('settings.plugins.clearTrash')"
+      :loading="clearTrashBusy"
+      variant="danger"
+      initial-focus="cancel"
+      @update:open="clearTrashOpen = $event"
+      @confirm="confirmClearTrash"
+      @cancel="clearTrashOpen = false"
+    />
     <WebBridgeGuideDialog
       :open="webBridgeGuideOpen"
       :checking="webBridgeChecking"
@@ -228,6 +274,20 @@ function onCustomInstalled(): void {
 
 .pp-search :deep(.ui-input) {
   padding-left: 30px;
+}
+
+.pp-trash-notice,
+.pp-trash-error {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.pp-trash-notice {
+  color: var(--color-text-muted);
+}
+
+.pp-trash-error {
+  color: var(--color-danger);
 }
 
 .pp-notice,

@@ -1,13 +1,9 @@
 import { IInstantiationService } from '#/_base/di/instantiation';
 import { Disposable } from '#/_base/di/lifecycle';
-import { IAgentStateService } from '#/agent/state/agentState';
 import { AgentStatusUpdated } from '#/features/usage/agent/usageEvents';
 import { IEventBus } from '#/app/event/eventBus';
 import { GoalUpdated } from '#/features/goal/goalOps';
 import { IAgentGoalService } from '#/features/goal/goalService';
-import { IAgentPlanService } from '#/features/plan/plan';
-import { planKey } from '#/features/plan/planOps';
-import { IAgentSwarmService } from '#/features/swarm/agent/swarm';
 import { IAgentTowerService } from '#/features/tower/tower';
 import { IEventDispatcher } from '#/state/eventDispatcher';
 
@@ -19,7 +15,6 @@ export class AgentModeMutexService extends Disposable implements IAgentModeMutex
   constructor(
     @IAgentTowerService private readonly tower: IAgentTowerService,
     @IInstantiationService private readonly instantiation: IInstantiationService,
-    @IAgentStateService private readonly agentState: IAgentStateService,
     @IEventDispatcher private readonly dispatcher: IEventDispatcher,
     @IEventBus eventBus: IEventBus,
   ) {
@@ -41,21 +36,14 @@ export class AgentModeMutexService extends Disposable implements IAgentModeMutex
   }
 
   async beforePlanEnter(): Promise<void> {
-    if (this.tower.isActive) await this.tower.exit('mode-mutex');
+    // Plan and tower coexist; only goals are mutually exclusive with tower.
   }
 
   beforeSwarmEnter(): void {
-    if (this.tower.isActive) void this.tower.exit('mode-mutex');
+    // Swarm and tower coexist; only goals are mutually exclusive with tower.
   }
 
   async beforeTowerEnter(): Promise<void> {
-    if (this.agentState.get(planKey).active) {
-      this.instantiation.invokeFunction((accessor) => accessor.get(IAgentPlanService)).exit();
-    }
-    const swarm = this.instantiation.invokeFunction((accessor) =>
-      accessor.get(IAgentSwarmService),
-    );
-    if (swarm.isActive) swarm.exit();
     const goal = this.instantiation.invokeFunction((accessor) =>
       accessor.get(IAgentGoalService),
     );

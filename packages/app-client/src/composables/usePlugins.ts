@@ -8,15 +8,28 @@ import type {
   AppCapabilityInstallProgress,
   AppCapabilityStatus,
   AppPluginCapabilities,
+  AppPluginInstallOperation,
+  AppPluginSourceInspection,
   AppPluginMarketplaceEntry,
   AppPluginSummary,
 } from '@moonshot-ai/app-core/api';
 
-export type PluginRowAction = 'install' | 'remove' | 'toggle';
+export type PluginRowAction = 'install' | 'remove' | 'toggle' | 'mcp' | 'trash' | 'inspect';
 
 export type PluginInstallResult = 'installed' | 'failed' | 'cancelled';
 
 export const CUSTOM_INSTALL_ROW_ID = '__custom__';
+export const PLUGIN_TRASH_ROW_ID = '__plugin_trash__';
+
+/** Official plugins bundled with Solo are intentionally absent from the user-facing plugin manager. */
+const SOLO_BUILTIN_PLUGIN_IDS = new Set([
+  'kimi-browser-extension',
+  'kimi-cu-win',
+  'mobile-app-building',
+  'kimi-word',
+  'kimi-excel',
+  'kimi-pdf',
+]);
 
 export interface PluginViewModel {
   id: string;
@@ -48,6 +61,8 @@ export interface PluginsShelfState {
   loading: boolean;
   error: string | null;
   catalogError: string | null;
+  catalogSource: string | null;
+  catalogLoading: boolean;
   unsupported: boolean;
   capabilitiesUnsupported: boolean;
   capabilitiesLoadFailed: boolean;
@@ -63,6 +78,8 @@ const state = reactive<PluginsShelfState>({
   loading: false,
   error: null,
   catalogError: null,
+  catalogSource: null,
+  catalogLoading: false,
   unsupported: false,
   capabilitiesUnsupported: false,
   capabilitiesLoadFailed: false,
@@ -75,6 +92,8 @@ const capabilityReconcileErrors = new Set<string>();
 let settleTimeoutMs = 180_000;
 let settleReadSliceMs = 5_000;
 let pendingForceRefresh = false;
+const trackedInstall = reactive<{ current?: AppPluginInstallOperation }>({});
+let trackedInstallGeneration = 0;
 let installedReadGeneration = 0;
 const capabilityReadGenerations = new Map<string, number>();
 
@@ -89,6 +108,8 @@ export function __resetPluginsForTests(): void {
   settleTimeoutMs = 180_000;
   settleReadSliceMs = 5_000;
   pendingForceRefresh = false;
+  trackedInstallGeneration += 1;
+  delete trackedInstall.current;
   installedReadGeneration += 1;
   capabilityReadGenerations.clear();
 }
@@ -234,19 +255,15 @@ async function refresh(force = false): Promise<void> {
   state.error = null;
   try {
     const api = getClientApi();
-    const [marketplaceResult, installedResult, capabilitiesResult] =
+    // Solo has no hosted official marketplace; third-party plugins are installed by source.
+    const [installedResult, capabilitiesResult] =
       await Promise.allSettled([
-        api.listPluginMarketplace(),
         api.listPlugins(),
         api.listCapabilities(),
       ]);
+    state.catalogError = null;
 
     if (pendingForceRefresh) return;
-
-    if (marketplaceResult.status === 'rejected') {
-      state.entries = [];
-      state.catalogError = errorMessage(marketplaceResult.reason);
-    }
 
     if (installedResult.status === 'rejected') {
       state.entries = [];
@@ -257,10 +274,6 @@ async function refresh(force = false): Promise<void> {
       state.installed = installedResult.value;
       state.loaded = true;
       state.unsupported = false;
-      if (marketplaceResult.status === 'fulfilled') {
-        state.entries = marketplaceResult.value;
-        state.catalogError = null;
-      }
       reconcileCatalogVersions();
       state.error = null;
     }
@@ -273,6 +286,12 @@ async function refresh(force = false): Promise<void> {
       state.capabilities = [];
       state.capabilitiesUnsupported = isMissingRoute(capabilitiesResult.reason);
       state.capabilitiesLoadFailed = !state.capabilitiesUnsupported;
+    }
+
+    if (state.catalogSource !== null) {
+      await loadCatalogEntries(state.catalogSource);
+    } else {
+      state.entries = [];
     }
 
     if (installedResult.status === 'fulfilled') {
@@ -296,6 +315,28 @@ async function refresh(force = false): Promise<void> {
       void refresh(true);
     }
   }
+}
+
+async function loadCatalogEntries(source: string): Promise<void> {
+  state.catalogLoading = true;
+  try {
+    state.entries = await getClientApi().listPluginMarketplace(source);
+    state.catalogError = null;
+  } catch (error) {
+    state.entries = [];
+    state.catalogError = errorMessage(error);
+  } finally {
+    state.catalogLoading = false;
+  }
+}
+
+async function setMarketplaceSource(source: string | null): Promise<void> {
+  const normalized = source?.trim() ?? '';
+  state.catalogSource = normalized === '' ? null : normalized;
+  state.entries = [];
+  state.catalogError = null;
+  if (state.catalogSource === null) return;
+  await loadCatalogEntries(state.catalogSource);
 }
 
 function clearCapabilityReconcileError(id: string): void {
@@ -758,6 +799,7 @@ async function loadPluginCapabilities(
       marketplaceId: row.catalogEntry.id,
       expectedVersion: row.catalogEntry.version,
       expectedSha256: row.catalogEntry.sha256sum,
+      marketplaceSource: state.catalogSource ?? undefined,
       locale,
     });
   }
@@ -769,6 +811,7 @@ async function loadPluginCapabilities(
       marketplaceId: row.catalogEntry.id,
       expectedVersion: row.catalogEntry.version,
       expectedSha256: row.catalogEntry.sha256sum,
+      marketplaceSource: state.catalogSource ?? undefined,
       locale,
     });
   }
@@ -794,6 +837,7 @@ async function installEntry(
         marketplaceId: currentEntry.id,
         expectedVersion: currentEntry.version,
         expectedSha256: currentEntry.sha256sum,
+        marketplaceSource: state.catalogSource ?? undefined,
       }),
     );
   });
@@ -898,6 +942,7 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
     const result: PluginViewModel[] = [];
 
     for (const catalogEntry of state.entries) {
+      if (SOLO_BUILTIN_PLUGIN_IDS.has(catalogEntry.id)) continue;
       const capability = catalogEntry.capabilityId === undefined
         ? undefined
         : entriesByCapability.get(catalogEntry.capabilityId);
@@ -920,6 +965,7 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
     }
 
     for (const installedPlugin of state.installed) {
+      if (SOLO_BUILTIN_PLUGIN_IDS.has(installedPlugin.id)) continue;
       if (claimedInstalled.has(installedPlugin.id)) continue;
       result.push(makeRow({ installedPlugin }, currentLocale));
     }
@@ -960,6 +1006,7 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
       state.rowErrors = {};
     },
     refresh,
+    setMarketplaceSource,
     refreshCapability,
     requestCapabilityPermissions,
     loadPluginCapabilities: (
@@ -971,9 +1018,45 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
       if (row.catalogEntry === undefined) return 'failed';
       return installEntry(row.catalogEntry, options);
     },
-    installSource: async (source: string) => {
+    inspectSource: async (source: string): Promise<AppPluginSourceInspection | undefined> => {
+      let inspection: AppPluginSourceInspection | undefined;
+      await run(CUSTOM_INSTALL_ROW_ID, 'inspect', async () => {
+        inspection = await getClientApi().inspectPluginSource(source, locale());
+      });
+      return inspection;
+    },
+    installOperation: computed(() => trackedInstall.current),
+    startTrackedInstall: async (source: string, expectedDigest?: string): Promise<'completed' | 'cancelled' | 'failed'> => {
+      let outcome: 'completed' | 'cancelled' | 'failed' = 'failed';
+      const generation = trackedInstallGeneration;
+      const ok = await run(CUSTOM_INSTALL_ROW_ID, 'install', async () => {
+        const requestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `install-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        let operation = await getClientApi().startPluginInstallOperation({ requestId, source, expectedDigest });
+        trackedInstall.current = operation;
+        while (operation.status === 'queued' || operation.status === 'running' || operation.status === 'cancelling') {
+          if (trackedInstallGeneration !== generation) { outcome = 'cancelled'; return; }
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          operation = await getClientApi().getPluginInstallOperation(requestId);
+          trackedInstall.current = operation;
+        }
+        if (operation.status === 'cancelled') { outcome = 'cancelled'; return; }
+        if (operation.status === 'failed') throw new Error(operation.error ?? 'Plugin installation failed');
+        if (operation.result === undefined) throw new Error('Plugin installation completed without a result');
+        applyInstalledLocally(operation.result);
+        outcome = 'completed';
+      });
+      return ok ? outcome : 'failed';
+    },
+    cancelTrackedInstall: async (): Promise<boolean> => {
+      const current = trackedInstall.current;
+      if (current === undefined) return false;
+      const response = await getClientApi().cancelPluginInstallOperation(current.requestId);
+      trackedInstall.current = response.operation;
+      return response.cancelled;
+    },
+    installSource: async (source: string, expectedDigest?: string) => {
       await run(CUSTOM_INSTALL_ROW_ID, 'install', async () => {
-        applyInstalledLocally(await getClientApi().installPlugin(source));
+        applyInstalledLocally(await getClientApi().installPlugin(expectedDigest === undefined ? source : { source, expectedDigest }));
       });
     },
     setupCapability,
@@ -1017,5 +1100,16 @@ export function usePlugins(options: { locale?: MaybeRefOrGetter<string> } = {}) 
       );
     },
     busyKey,
+    setMcpServerEnabled: (id: string, serverName: string, enabled: boolean): Promise<boolean> =>
+      run(id, 'mcp', async () => {
+        await getClientApi().setPluginMcpServerEnabled(id, serverName, enabled);
+      }),
+    clearTrash: async (): Promise<number | undefined> => {
+      let removed: number | undefined;
+      const ok = await run(PLUGIN_TRASH_ROW_ID, 'trash', async () => {
+        removed = (await getClientApi().clearPluginTrash()).removed;
+      }, { fullRefresh: false });
+      return ok ? removed : undefined;
+    },
   };
 }

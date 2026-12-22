@@ -131,7 +131,7 @@ describe('/api/v1/meta experimental_flags', () => {
   });
 
   it('publishes surface-scoped experimental_beta and experimental_features and applies beta master non-destructively', async () => {
-    const base = await boot('[experimental.cli]\nprompt_prediction = false\n[experimental.desktop]\nbeta = true\nnotify_user = true\n');
+    const base = await boot('[experimental.desktop]\nbeta = true\nnotify_user = true\n');
     const initialRes = await authedFetch(server as RunningServer, base, '/api/v1/meta');
     const initialBody = (await initialRes.json()) as MetaBody;
     expect(initialBody.data.experimental_beta).toEqual({
@@ -142,7 +142,6 @@ describe('/api/v1/meta experimental_flags', () => {
     });
     const initialIds = (initialBody.data.experimental_features ?? []).map((f) => f.id);
     expect(initialIds).toContain('context_inspector');
-    expect(initialIds).toContain('prompt_prediction');
     expect(initialIds).toContain('notify_user');
     expect(initialIds).toContain('session_mentions');
     expect(initialIds).toContain('sidebar_multi_tab');
@@ -154,7 +153,7 @@ describe('/api/v1/meta experimental_flags', () => {
     const enableBetaRes = await authedFetch(server as RunningServer, base, '/api/v1/config', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ experimental: { cli: { beta: true, prompt_prediction: false } } }),
+      body: JSON.stringify({ experimental: { cli: { beta: true } } }),
     });
     expect(enableBetaRes.status).toBe(200);
 
@@ -166,9 +165,6 @@ describe('/api/v1/meta experimental_flags', () => {
       source: 'config',
       config_value: true,
     });
-    const promptPredictionFeature = betaBody.data.experimental_features?.find(
-      (f) => f.id === 'prompt_prediction',
-    );
     const notifyFeature = betaBody.data.experimental_features?.find(
       (f) => f.id === 'notify_user',
     );
@@ -176,14 +172,6 @@ describe('/api/v1/meta experimental_flags', () => {
       (f) => f.id === 'wait_for',
     );
     const towerFeature = betaBody.data.experimental_features?.find((f) => f.id === 'tower');
-    expect(promptPredictionFeature).toMatchObject({
-      stage: 'beta',
-      effect_timing: 'immediate',
-      enabled: true,
-      active: true,
-      source: 'beta-config',
-      config_value: false,
-    });
     expect(notifyFeature).toMatchObject({
       stage: 'experimental',
       effect_timing: 'next-session',
@@ -216,7 +204,7 @@ describe('/api/v1/meta experimental_flags', () => {
       data: { experimental?: Record<string, Record<string, boolean>> };
     };
     expect(echoedConfig.data.experimental).toEqual({
-      cli: { beta: true, prompt_prediction: false, tower: true },
+      cli: { beta: true, tower: true },
       desktop: { beta: true, notify_user: true },
     });
 

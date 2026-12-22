@@ -47,7 +47,8 @@ const { t, locale } = useI18n();
 const client = useKimiWebClient();
 const { confirm } = useConfirmDialog();
 
-const signedIn = computed(() => client.managedProviderStatus.value === 'authenticated');
+// Solo has no Kimi account: account, usage, workspace switching, upgrade, feedback and logout stay hidden.
+const signedIn = computed(() => false);
 const rcMode = isRcLocation(window.location);
 const userInfo = client.managedUserInfo;
 const membership = client.managedMembership;
@@ -506,17 +507,10 @@ async function onLogout(): Promise<void> {
     type="button"
     aria-haspopup="menu"
     :aria-expanded="menuOpen"
+    :aria-label="t('settings.title')"
     @click.stop="toggleMenu"
   >
-    <template v-if="signedIn">
-      <Avatar :src="userInfo?.avatar" size="sm" shape="circle" aria-hidden="true" />
-      <span class="user-menu-name">{{ nickname }}</span>
-      <Badge v-if="accountLevel" variant="neutral" size="sm">{{ accountLevel }}</Badge>
-    </template>
-    <template v-else>
-      <Icon name="user" />
-      <span class="user-menu-name">{{ t('sidebar.notSignedIn') }}</span>
-    </template>
+    <Icon name="settings" />
   </button>
 
   <!-- Teleport: the sidebar column's container-type would capture position:fixed and mis-anchor the menu. -->
@@ -635,22 +629,11 @@ async function onLogout(): Promise<void> {
           <span class="user-menu-row-value">{{ currentLanguageLabel }}</span>
           <Icon name="chevron-right" size="sm" />
         </MenuItem>
-        <MenuItem @click="onOpenFeedback" @mouseenter="scheduleSubmenuClose">
-          <FeedbackIcon aria-hidden="true" />
-          <span class="user-menu-item-label">{{ t('feedback.menuLabel') }}</span>
-        </MenuItem>
         <template v-if="signedIn && !rcMode">
           <MenuItem separator />
           <MenuItem :disabled="isSwitchingWorkspace" @click="void onLogout()" @mouseenter="scheduleSubmenuClose">
             <Icon name="log-out" size="sm" />
             {{ t('sidebar.signOut') }}
-          </MenuItem>
-        </template>
-        <template v-else-if="!signedIn">
-          <MenuItem separator />
-          <MenuItem class="user-menu-login" @click="onLogin" @mouseenter="scheduleSubmenuClose">
-            <Icon name="log-in" size="sm" />
-            <span class="user-menu-item-label user-menu-login-label">{{ t('sidebar.signIn') }}</span>
           </MenuItem>
         </template>
       </Menu>

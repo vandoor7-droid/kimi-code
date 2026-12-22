@@ -1,0 +1,64 @@
+#!/usr/bin/expect -f
+# twa-init.exp - drives `bubblewrap init` non-interactively (the interactive Q&A would
+# deadlock an agent; never run it directly).
+# Invoked by twa-init.sh; parameters come via environment variables:
+#   MANIFEST_URL  HTTPS URL of the PWA manifest (required)
+#   TWA_DIR       project directory (required, must already exist)
+#   KEYSTORE_PASS keystore password (must be set explicitly; bubblewrap requires >=6 chars)
+#   ORG_CN/ORG_OU/ORG_O/ORG_C  certificate DN fields (all have defaults; C must be exactly 2 letters)
+#
+# Structure: a sequential state machine, NOT "one big expect block + exp_continue" —
+# inquirer repaints the whole screen, substring patterns match leftover text, and the
+# previous field's answer gets fed into the next question (observed: the OU answer was
+# sent into the password box, triggering "Minimum length is 6 but input is 3").
+# bubblewrap 1.25's question order is deterministic: app info (defaults accepted with
+# Enter) -> keystore location/alias (Enter) -> create? (Enter defaults to yes) -> the four
+# DN questions (validated non-empty/two-letter) -> the two passwords (>=6 chars).
+set timeout 15
+
+
+cd $env(TWA_DIR)
+set pass $env(KEYSTORE_PASS)
+
+proc die_timeout {where} {
+  puts stderr "ERROR: timed out waiting for <$where> (bubblewrap's question order may have changed); see twa-init.log"
+  exit 1
+}
+
+spawn bubblewrap init --manifest $env(MANIFEST_URL)
+
+# Stage 1: accept defaults with Enter for app info/keystore location until the first DN question appears
+set n 0
+expect {
+  -re {First and Last names} { send -- "$env(ORG_CN)\r" }
+  timeout { incr n; if {$n > 20} { die_timeout "First and Last names" }; send "\r"; exp_continue }
+  eof { puts stderr "ERROR: init ended early (before the DN questions); see twa-init.log"; exit 1 }
+}
+
+# Stage 2: the four DN questions + two passwords, answered strictly in order; on timeout
+# only wait, never send blindly (an empty Enter triggers a validation loop)
+foreach {pat val} [list \
+  {Organizational Unit} $env(ORG_OU) \
+  {Organization \(eg: Company} $env(ORG_O) \
+  {Country \(2 letter} $env(ORG_C) \
+  {Password for the Key Store} $pass \
+  {Password for the Key:} $pass \
+] {
+  set m 0
+  expect {
+    -re $pat { send -- "$val\r" }
+    timeout { incr m; if {$m > 8} { die_timeout $pat }; exp_continue }
+    eof { puts stderr "ERROR: init ended early (waiting for <$pat>); see twa-init.log"; exit 1 }
+  }
+}
+
+# Stage 3: wrap-up (a few stray confirmations may remain); Enter until the end
+expect {
+  timeout { send "\r"; exp_continue }
+  eof
+}
+if {[catch {wait} result] || [llength $result] != 4 || [lindex $result 2] != 0} {
+  puts stderr "ERROR: bubblewrap init did not exit normally"
+  exit 1
+}
+exit [lindex $result 3]

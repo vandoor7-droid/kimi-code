@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "kimi-browser-extension",
+      "version": "2.0.44"
+    },
+    {
+      "id": "kimi-cu-win",
+      "version": "0.3.14"
+    },
+    {
+      "id": "mobile-app-building",
+      "version": "0.5.5"
+    },
+    {
+      "id": "kimi-word",
+      "version": "0.4.21"
+    },
+    {
+      "id": "kimi-excel",
+      "version": "0.2.23"
+    },
+    {
+      "id": "kimi-pdf",
+      "version": "0.2.21"
+    }
+  ]
+}

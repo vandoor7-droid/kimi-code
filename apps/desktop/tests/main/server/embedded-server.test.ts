@@ -169,10 +169,10 @@ describe('startDesktopServer', () => {
     expect(args.serverVersion.length).toBeGreaterThan(0);
 
     expect(args.hostIdentity).toEqual({
-      productName: 'kimi-code-desktop',
+      productName: 'kimi-code-solo',
       version: '1.2.3',
       platform: 'kimi_code_desktop',
-      displayName: 'Kimi Code',
+      displayName: 'Kimi Code Solo',
       replyRendering: expect.stringContaining('desktop app'),
     });
     const bashSelections = process.platform === 'win32' ? [['C:\\Git\\bin\\bash.exe']] : [];

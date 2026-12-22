@@ -60,7 +60,6 @@ export interface UseModelProviderStateDeps {
   ) => Promise<boolean>;
   whenSessionProfileSettled: (sid: string) => Promise<boolean>;
   savePlanModeToStorage: () => void;
-  saveTowerModeToStorage: () => void;
   activity: ComputedRef<ActivityState>;
   updateSession: (id: string, update: (session: AppSession) => AppSession) => void;
   loadConfig: () => Promise<'committed' | 'superseded' | 'failed'>;
@@ -75,7 +74,6 @@ export function useModelProviderState(deps: UseModelProviderStateDeps) {
     persistSessionProfile,
     whenSessionProfileSettled,
     savePlanModeToStorage,
-    saveTowerModeToStorage,
     activity,
     updateSession,
     loadConfig,
@@ -341,13 +339,15 @@ export function useModelProviderState(deps: UseModelProviderStateDeps) {
 
     try {
       if (modeStore().planArmedBySession[sid] ?? false) {
-        const persisted = await persistSessionProfile({ planMode: true, towerMode: false }, sid);
+        const persisted = await persistSessionProfile({
+          planMode: true,
+          swarmMode: modeStore().swarmModeBySession[sid] ?? false,
+          towerMode: modeStore().towerModeBySession[sid] ?? false,
+        }, sid);
         if (!persisted) throw PROFILE_PERSIST_FAILED;
         modeStore().planArmedBySession = { ...modeStore().planArmedBySession, [sid]: false };
         savePlanModeToStorage();
         modeStore().planModeBySession = { ...modeStore().planModeBySession, [sid]: true };
-        modeStore().towerModeBySession = { ...modeStore().towerModeBySession, [sid]: false };
-        saveTowerModeToStorage();
       }
       if (!(await whenSessionProfileSettled(sid))) throw PROFILE_PERSIST_FAILED;
       await retryWhileOccupied(sid, async () => {

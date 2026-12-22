@@ -421,16 +421,6 @@ describe('runShell', () => {
     expect(mocks.kimiTuiConstructor.mock.calls[1]![2]).toHaveProperty('cliOptions', minimalCliOptions);
   });
 
-  it('tells the TUI whether the tui_dom experimental flag is on', async () => {
-    stubTuiStartup();
-    mocks.harnessGetExperimentalFeatures.mockResolvedValueOnce([{ id: 'tui_dom', enabled: true }]);
-
-    await runShell(minimalCliOptions, '1.2.3-test');
-    await runShell(minimalCliOptions, '1.2.3-test');
-
-    expect(mocks.kimiTuiConstructor.mock.calls.map(([, , startupInput]) => startupInput.tuiDom)).toEqual([true, false]);
-  });
-
   it('resolves relative --agent-file against the launch directory when -w is set', async () => {
     stubTuiStartup();
     const launchDir = await mkdtemp(join(tmpdir(), 'kimi-shell-agent-launch-'));

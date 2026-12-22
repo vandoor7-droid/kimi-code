@@ -298,30 +298,26 @@ describe('menuTemplate', () => {
     ).toBe(false);
   });
 
-  it('app menu carries Settings (⌘,) and Check for Updates, bilingually', () => {
+  it('app menu carries Settings bilingually and omits the removed Check for Updates item', () => {
     const zhAppMenu = menuTemplate(true, 'zh')[0] as MenuItemConstructorOptions;
     const zhItems = submenuItems(zhAppMenu);
     expect(zhItems.find((item) => item.id === 'open-settings')).toMatchObject({
       label: '设置…',
       accelerator: 'CommandOrControl+,',
     });
-    expect(zhItems.find((item) => item.id === 'check-for-updates')).toMatchObject({
-      label: '检查更新…',
-    });
+    expect(zhItems.find((item) => item.id === 'check-for-updates')).toBeUndefined();
 
     const enItems = submenuItems(menuTemplate(true, 'en')[0] as MenuItemConstructorOptions);
     expect(enItems.find((item) => item.id === 'open-settings')).toMatchObject({
       label: 'Settings…',
     });
-    expect(enItems.find((item) => item.id === 'check-for-updates')).toMatchObject({
-      label: 'Check for Updates…',
-    });
+    expect(enItems.find((item) => item.id === 'check-for-updates')).toBeUndefined();
   });
 
-  it('keeps Settings / Check for Updates on non-mac platforms too', () => {
+  it('keeps Settings but omits Check for Updates on non-mac platforms', () => {
     const items = submenuItems(menuTemplate(false, 'zh')[0] as MenuItemConstructorOptions);
     expect(items.some((item) => item.id === 'open-settings')).toBe(true);
-    expect(items.some((item) => item.id === 'check-for-updates')).toBe(true);
+    expect(items.some((item) => item.id === 'check-for-updates')).toBe(false);
   });
 
   it('menu accelerators follow the pushed renderer bindings; null hides them', () => {
@@ -676,23 +672,9 @@ describe('menu telemetry', () => {
     (item?.click as (() => void) | undefined)?.();
   }
 
-  it('tracks the main-only Check for Updates item (runMenuUpdateCheck entry)', async () => {
-    mocks.requestUpdateCheck.mockResolvedValue({ outcome: 'latest' });
-    clickItem(appMenuItems(menuTemplate(true, 'en')).find((item) => item.id === 'check-for-updates'));
-    expect(mocks.trackDesktopEvent).toHaveBeenCalledWith('menu_action', { action: 'check-for-updates' });
-    await new Promise((resolve) => setImmediate(resolve));
-  });
-
-  it('opens the renderer update dialog without downloading when an update is available', async () => {
-    mocks.requestUpdateCheck.mockResolvedValue({ outcome: 'available', version: '1.2.3' });
-    clickItem(appMenuItems(menuTemplate(true, 'en')).find((item) => item.id === 'check-for-updates'));
-    await vi.waitFor(() => {
-      expect(mocks.sendMenuActionWhenReady).toHaveBeenCalledWith('open-update-dialog');
-    });
-
-    expect(mocks.showMainWindow).toHaveBeenCalledOnce();
-    expect(mocks.requestUpdateDownload).not.toHaveBeenCalled();
-    expect(mocks.showMessageBox).not.toHaveBeenCalled();
+  it('omits the removed update-check item and never invokes the updater from the menu', () => {
+    expect(appMenuItems(menuTemplate(true, 'en')).find((item) => item.id === 'check-for-updates')).toBeUndefined();
+    expect(mocks.requestUpdateCheck).not.toHaveBeenCalled();
   });
 
   it('tracks the Help menu Documentation / Console links', async () => {

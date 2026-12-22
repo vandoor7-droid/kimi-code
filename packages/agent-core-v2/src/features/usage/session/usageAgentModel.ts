@@ -43,9 +43,7 @@ export class UsageAgentModel extends AgentModel<UsageModelState> {
     };
     const usageScope: UsageRecordScope = input.source?.type === 'turn'
       ? 'turn'
-      : input.source?.type === 'operation' && input.source.requestKind === 'prompt_prediction'
-        ? 'prediction'
-        : 'session';
+      : 'session';
     const recorded = this.emit(
       new UsageRecord({
         agentId: this.agent.agentId,

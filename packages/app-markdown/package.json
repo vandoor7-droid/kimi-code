@@ -15,7 +15,7 @@
     "@moonshot-ai/app-core": "workspace:*",
     "@moonshot-ai/app-i18n": "workspace:*",
     "@moonshot-ai/app-ui": "workspace:*",
-    "katex": "^0.17.0",
+    "katex": "0.18.7",
     "markstream-vue": "2.0.19",
     "stream-diffs": "0.0.2",
     "yaml": "^2.9.0"

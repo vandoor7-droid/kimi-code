@@ -9,7 +9,7 @@ setCustomComponents('kimi-markdown', { image: MarkdownImage });
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue';
 import { useKimiI18n } from '@moonshot-ai/app-i18n';
-import { MarkdownRender, enableKatex, enableMermaid, languageMap } from 'markstream-vue';
+import { MarkdownRender, enableKatex, languageMap } from 'markstream-vue';
 import { ensureMarkdownWorkers } from './lib/markdownWorkers';
 import { useIsDark } from '@moonshot-ai/app-core/composables';
 import { HistoryStateKey, OpenFileLinkKey, OpenLocalHtmlFileKey, OpenMarkdownImageKey, OpenSessionLinkKey, OpenSidebarBrowserUrlKey, PinScrollKey, ResolveImageKey } from '@moonshot-ai/app-core/contracts';
@@ -60,8 +60,6 @@ interface FilePreviewRequest {
 }
 Object.assign(languageMap, { typescript: 'TypeScript', ts: 'TypeScript', javascript: 'JavaScript', js: 'JavaScript' });
 enableKatex();
-
-enableMermaid();
 
 ensureMarkdownWorkers();
 

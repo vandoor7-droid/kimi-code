@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Mobile App Preview</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+      background: #111318; color: #f5f6fa; }
+    header { flex: none; min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 16px;
+      border-bottom: 1px solid #30333b; background: #1b1e25; }
+    header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+    .meta { color: #aeb4c1; font-size: 12px; white-space: nowrap; max-width: min(40vw, 320px);
+      overflow: hidden; text-overflow: ellipsis; }
+    .spacer { flex: 1; }
+    button, a.action { border: 1px solid #424651; border-radius: 7px; padding: 7px 12px; color: #f5f6fa;
+      background: #2d323d; font: inherit; font-size: 12px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+    button:hover, a.action:hover { background: #3d4553; }
+    button:focus-visible, a.action:focus-visible, canvas:focus-visible { outline: 2px solid #88a8ff; outline-offset: 2px; }
+    #status { color: #adb5c3; font-size: 12px; white-space: nowrap; }
+    main { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative; }
+    #deviceError { position: absolute; z-index: 5; inset: 0; display: flex; align-items: center;
+      justify-content: center; padding: 24px; background: #111318ed; color: #ffb4a8;
+      text-align: center; line-height: 1.5; }
+    iframe { width: 100%; height: 100%; border: 0; background: #111318; }
+    .android { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+    .controls { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 8px 12px 12px; position: relative; }
+    .control-group { display: inline-flex; align-items: center; gap: 2px; padding: 5px;
+      border: 1px solid #393b42; border-radius: 18px; background: #202126; }
+    .control-group button, .control-group a { display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px; border: 0; border-radius: 12px; padding: 0; background: transparent; }
+    .control-group button:hover, .control-group a:hover { background: #35373e; }
+    .control-group svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round; }
+    .more-menu { position: relative; }
+    .more-menu summary { list-style: none; cursor: pointer; }
+    .more-menu summary::-webkit-details-marker { display: none; }
+    .more-items { position: absolute; z-index: 3; bottom: calc(100% + 10px); right: 0;
+      width: max-content; min-width: 190px; max-width: min(270px, calc(100vw - 24px)); padding: 6px;
+      border: 1px solid #424651; border-radius: 13px; background: #282a31; box-shadow: 0 12px 30px #0009; }
+    .more-items button, .more-items a { display: flex; width: 100%; align-items: center; gap: 10px;
+      padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; text-align: start;
+      font-size: 13px; color: inherit; text-decoration: none; }
+    .more-items button:hover, .more-items a:hover { background: #3b3e47; }
+    .more-items svg { width: 18px; height: 18px; flex: none; }
+    .text-entry { position: absolute; z-index: 3; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+      width: min(320px, calc(100vw - 24px)); padding: 8px; border-radius: 12px;
+      border: 1px solid #424651; background: #282a31; box-shadow: 0 12px 30px #0009; }
+    .text-entry input { width: 100%; padding: 9px 10px; border: 1px solid #5b6070; border-radius: 8px;
+      background: #17191f; color: #f5f6fa; font: inherit; }
+    .screen { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 4px 16px 16px; }
+    canvas, .screen img { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #050505;
+      border-radius: 18px; box-shadow: 0 0 0 2px #707784, 0 8px 30px #0009; touch-action: none; cursor: default; }
+    .error { color: #ffb4a8 !important; }
+    [hidden] { display: none !important; }
+    @media (max-width: 650px) {
+      header { gap: 7px; padding: 6px 8px; flex-wrap: wrap; }
+      header strong { flex: 1; min-width: 75px; }
+      .meta { display: none; }
+      #status { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+      #download { max-width: 42%; overflow: hidden; text-overflow: ellipsis; }
+      .spacer { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong id="title"></strong>
+    <span class="meta" id="device"></span>
+    <div class="spacer"></div>
+    <span id="status">连接中…</span>
+    <a class="action" id="download" hidden>下载产物</a>
+  </header>
+  <main id="main"><div id="deviceError" role="alert" hidden></div></main>
+  <script src="__IOS_INPUT_SCRIPT__"></script>
+  <script type="module">
+    const config = __PREVIEW_CONFIG__;
+    const zh = (config.lang || navigator.language)?.toLowerCase().startsWith('zh');
+    const words = zh ? {
+      screen: '安卓模拟器画面', back: '返回', home: '主屏幕', recents: '最近任务', more: '更多操作', lock: '电源键（熄屏/唤醒）',
+      down: '降低音量', up: '提高音量', screenshot: '截图', keyboard: '键盘输入',
+      type: '输入文字到模拟器', download: '下载', screenshotDownload: '截图',
+      textHint: '先选择模拟器内的输入框。Unicode 输入使用模拟器剪贴板。',
+      unicodeUnavailable: '此设备不支持 Unicode 粘贴，请使用原生模拟器输入。',
+      recordStart: '开始录屏', recordStop: '停止录屏', recordDownload: '下载录屏',
+      openApp: '打开应用', appOpened: '应用已打开', appOpenFailed: '无法打开应用',
+      opened: '预览页面已打开', recordFailed: '录屏失败', recordSaved: '录屏已保存到桌面',
+      connecting: '连接中…', live: '实时预览', fallback: '截图兼容模式',
+      disconnected: '连接已断开，请刷新或重新启动预览', videoError: '视频连接失败',
+      frameError: '截图兼容模式连接失败', slow: '视频消费过慢，请刷新预览',
+      sizeChanged: '画面尺寸尚未确认或已变化，请刷新预览后操作。',
+      deviceOffline: '预览会话不可用。请先检查此设备的原生窗口；仅预览故障不代表模拟器需要重启。',
+      restart: '重启模拟器', restarting: '正在重启模拟器…', restarted: '模拟器已恢复', restartFailed: '重启失败',
+    } : {
+      screen: 'Android emulator screen', back: 'Back', home: 'Home', recents: 'Recent apps', more: 'More controls', lock: 'Power (sleep/wake)',
+      down: 'Volume down', up: 'Volume up', screenshot: 'Screenshot', keyboard: 'Type text',
+      type: 'Type into the emulator', download: 'Download', screenshotDownload: 'Screenshot',
+      textHint: 'Select a native field first. Unicode input uses the emulator clipboard.',
+      unicodeUnavailable: 'Unicode paste is unavailable on this device. Use native emulator input.',
+      recordStart: 'Start recording', recordStop: 'Stop recording', recordDownload: 'Download recording',
+      openApp: 'Open app', appOpened: 'App opened', appOpenFailed: 'Could not open app',
+      opened: 'Preview opened', recordFailed: 'Recording failed', recordSaved: 'Recording saved to Desktop',
+      connecting: 'Connecting…', live: 'Live preview', fallback: 'Screenshot mode',
+      disconnected: 'Disconnected. Refresh or restart preview.', videoError: 'Video connection failed',
+      frameError: 'Screenshot mode disconnected', slow: 'Video is too slow. Refresh preview.',
+      sizeChanged: 'Screen size is unconfirmed or changed. Refresh preview before interacting.',
+      deviceOffline: 'The preview session is unavailable. Check this device’s native window first; a preview failure alone does not call for a simulator restart.',
+      restart: 'Restart simulator', restarting: 'Restarting simulator…', restarted: 'Simulator recovered', restartFailed: 'Restart failed',
+    };
+    const $ = (id) => document.getElementById(id);
+    const status = (text, error = false) => {
+      $('status').textContent = text; $('status').title = text; $('status').classList.toggle('error', error);
+    };
+    status(words.connecting);
+    document.title = `${config.title} · Mobile App Preview`;
+    $('title').textContent = config.title;
+    $('device').textContent = `${config.platform === 'ios' ? 'iOS' : 'Android'} · ${config.device}`;
+    if (config.artifact) {
+      $('download').hidden = false;
+      $('download').href = `${config.root}/artifact`;
+      $('download').textContent = `${words.download} ${config.artifact.name}`;
+    }
+    const heartbeat = () => fetch(`${config.root}/heartbeat`, { method: 'POST', keepalive: true }).catch(() => {});
+    heartbeat(); setInterval(heartbeat, 15000);
+    let nativeFallbackRequested = false, nativeFallbackInFlight = false, leavingPreview = false;
+    window.addEventListener('pagehide',()=>{leavingPreview=true;});
+    const nativeFallback = async (reason='viewer') => {
+      if(nativeFallbackRequested||nativeFallbackInFlight||leavingPreview||document.visibilityState!=='visible'||!document.hasFocus())return;
+      nativeFallbackInFlight = true;
+      try {
+        const response = await fetch(`${config.root}/native-fallback`, {method:'POST',headers:{'X-Kimi-Preview-Failure':reason}});
+        // A rejected request did not attempt activation. Only a later failure
+        // event may retry; never loop here or steal focus repeatedly.
+        nativeFallbackRequested = response.status !== 409;
+      } catch {
+        // The activation outcome is unknown; do not repeat it automatically.
+        nativeFallbackRequested = true;
+      } finally { nativeFallbackInFlight = false; }
+    };
+    if (config.platform === 'ios') {
+      let offlineChecks = 0;
+      const checkDevice = async () => {
+        try {
+          const response = await fetch(`${config.root}/health`, { cache: 'no-store' });
+          const health = response.ok ? await response.json() : null;
+          if (health?.restarting) return;
+          if (!health?.ready) offlineChecks++;
+          else {
+            const recovered = offlineChecks >= 2;
+            offlineChecks = 0; $('deviceError').hidden = true;
+            if (recovered) status(words.opened);
+          }
+        } catch { offlineChecks++; }
+        if (offlineChecks >= 2) {
+          nativeFallback();
+          $('deviceError').textContent = words.deviceOffline;
+          $('deviceError').hidden = false;
+          status(words.deviceOffline, true);
+        }
+      };
+      checkDevice(); setInterval(checkDevice, 5000);
+      if (config.canOpenApp) {
+        const openAppButton = document.createElement('button');
+        openAppButton.textContent = words.openApp;
+        openAppButton.setAttribute('aria-label', words.openApp);
+        $('status').before(openAppButton);
+        openAppButton.addEventListener('click', async () => {
+          openAppButton.disabled = true;
+          try {
+            const response = await fetch(`${config.root}/open-app`, { method: 'POST' });
+            if (!response.ok) throw new Error(await response.text());
+            status(words.appOpened);
+          } catch (error) { status(`${words.appOpenFailed}: ${error.message}`, true); }
+          finally { openAppButton.disabled = false; }
+        });
+      }
+      const recordButton = document.createElement('button');
+      recordButton.textContent = words.recordStart;
+      recordButton.setAttribute('aria-label', words.recordStart);
+      const recordDownload = document.createElement('a');
+      recordDownload.className = 'action'; recordDownload.hidden = true;
+      recordDownload.textContent = words.recordDownload;
+      $('status').before(recordButton, recordDownload);
+      let recording = false;
+      const showRecording = (result) => {
+        recording = Boolean(result.recording);
+        recordButton.textContent = recording ? words.recordStop : words.recordStart;
+        recordButton.setAttribute('aria-label', recordButton.textContent);
+        recordDownload.hidden = !result.download;
+        if (result.download) { recordDownload.href = result.download; recordDownload.title = result.name || ''; }
+      };
+      fetch(`${config.root}/record/status`).then((response) => response.json()).then(showRecording).catch(() => {});
+      recordButton.addEventListener('click', async () => {
+        recordButton.disabled = true;
+        try {
+          const response = await fetch(`${config.root}/record/${recording ? 'stop' : 'start'}`, { method: 'POST' });
+          if (!response.ok) throw new Error(await response.text());
+          showRecording(await response.json());
+          status(recording ? words.recordStop : words.recordSaved);
+        } catch (error) { status(`${words.recordFailed}: ${error.message}`, true); }
+        finally { recordButton.disabled = false; }
+      });
+      let restartFailed = false;
+      let releaseInput;
+      const createViewer = (suffix = '') => {
+        const viewer = document.createElement('iframe');
+        viewer.title = 'iOS Simulator';
+        viewer.src = `${config.root}/ios/${suffix}`;
+        viewer.addEventListener('load', () => {
+          if (viewer.isConnected === false) return;
+          // The embedded preview does not expose serve-sim's developer tools.
+          // Hide their toolbar without modifying the pinned upstream package.
+          const frameDocument = viewer.contentDocument;
+          if (frameDocument) {
+            const style = frameDocument.createElement('style');
+            style.textContent = 'div:has(> button[aria-label="Open tools panel"]):has(> button[aria-label="Open WebKit DevTools"]) { display: none !important; }';
+            frameDocument.head.append(style);
+          }
+          releaseInput?.();
+          releaseInput = window.KimiIosInput?.attach({ frame: viewer });
+          if ($('deviceError').hidden && !restartFailed) status(words.opened);
+        });
+        $('main').append(viewer);
+        return viewer;
+      };
+      let iframe = createViewer();
+      const restartButton = document.createElement('button');
+      restartButton.textContent = words.restart;
+      restartButton.setAttribute('aria-label', words.restart);
+      $('status').before(restartButton);
+      restartButton.addEventListener('click', async () => {
+        restartButton.disabled = true;
+        status(words.restarting);
+        // Release serve-sim's browsing context before the simulator shuts down.
+        releaseInput?.(); releaseInput = null;
+        iframe?.remove();
+        iframe = null;
+        try {
+          const response = await fetch(`${config.root}/restart`, { method: 'POST' });
+          if (!response.ok) throw new Error(await response.text());
+          restartFailed = false;
+          offlineChecks = 0;
+          $('deviceError').hidden = true;
+          iframe = createViewer(`?restarted=${Date.now()}`);
+          status(words.restarted);
+        } catch (error) {
+          restartFailed = true;
+          let ready = false;
+          try {
+            const response = await fetch(`${config.root}/health`, { cache: 'no-store' });
+            ready = response.ok && (await response.json()).ready === true;
+          } catch {}
+          $('deviceError').hidden = ready;
+          if (ready) { offlineChecks = 0; iframe = createViewer(`?recovered=${Date.now()}`); }
+          else { offlineChecks = 2; $('deviceError').textContent = words.deviceOffline; }
+          status(`${words.restartFailed}: ${error.message}`, true);
+        }
+        finally { restartButton.disabled = false; }
+      });
+    } else {
+      const wrap = document.createElement('div'); wrap.className = 'android';
+      wrap.innerHTML = `<div class="screen"><canvas tabindex="0" aria-label="${words.screen}"></canvas>
+      <img id="fallbackFrame" draggable="false" tabindex="0" alt="${words.screen}" hidden></div>
+      <div class="controls">
+        <div class="control-group" role="toolbar" aria-label="Android navigation">
+          <button data-key="Back" title="${words.back}" aria-label="${words.back}"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button data-key="Home" title="${words.home}" aria-label="${words.home}"><svg viewBox="0 0 24 24"><path d="m3 11 9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg></button>
+          <button data-key="Recents" title="${words.recents}" aria-label="${words.recents}"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="12" height="14" rx="2"/><path d="M5 8H4v12h12v-1"/></svg></button>
+        </div>
+        <details class="more-menu control-group" id="moreMenu">
+          <summary title="${words.more}" aria-label="${words.more}" role="button"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary>
+          <div class="more-items">
+            <button data-key="Lock">${words.lock}</button>
+            <button data-key="VolumeDown">${words.down}</button>
+            <button data-key="VolumeUp">${words.up}</button>
+            <a href="${config.root}/screenshot" download>${words.screenshot}</a>
+            <button id="typeButton">${words.keyboard}</button>
+          </div>
+        </details>
+        <div class="text-entry" id="textEntry" hidden><input id="textInput" aria-label="${words.type}" placeholder="${words.type}" title="${words.textHint}" autocomplete="off"></div>
+      </div>`;
+      $('main').append(wrap);
+      const canvas = wrap.querySelector('canvas');
+      const fallback = $('fallbackFrame');
+      let webCodecs = typeof VideoDecoder !== 'undefined';
+      let lastPaintAt = Date.now(), frameWatch;
+      let videoWidth = 0, videoHeight = 0;
+      let screenshotWidth = 0, screenshotHeight = 0;
+      let screenshotTimer, screenshotFailures = 0;
+      const nextScreenshot = () => {
+        clearTimeout(screenshotTimer);
+        if (!leavingPreview && document.visibilityState === 'visible')
+          fallback.src = `${config.root}/frame.png?t=${Date.now()}`;
+      };
+      const screenshotLoaded = () => {
+        screenshotWidth = fallback.naturalWidth;
+        screenshotHeight = fallback.naturalHeight;
+        if (gesture && Math.abs(videoWidth / videoHeight - screenshotWidth / screenshotHeight) > 0.02)
+          releaseGesture();
+        screenshotFailures = 0;
+        if (ws.readyState === WebSocket.OPEN) status(words.fallback);
+        clearTimeout(screenshotTimer);
+        if (!leavingPreview) screenshotTimer = setTimeout(nextScreenshot, 200);
+      };
+      const screenshotFailed = () => {
+        releaseGesture();
+        screenshotWidth = screenshotHeight = 0;
+        status(words.frameError, true);
+        clearTimeout(screenshotTimer);
+        if (leavingPreview) return;
+        if (++screenshotFailures <= 3)
+          screenshotTimer = setTimeout(nextScreenshot, 1000 * 2 ** (screenshotFailures - 1));
+        else nativeFallback();
+      };
+      const startScreenshots = () => {
+        fallback.onload = screenshotLoaded;
+        fallback.onerror = screenshotFailed;
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            screenshotFailures = 0; nextScreenshot();
+          } else clearTimeout(screenshotTimer);
+        });
+        nextScreenshot();
+      };
+      let screen = webCodecs ? canvas : fallback;
+      if (!webCodecs) {
+        canvas.hidden = true;
+        fallback.hidden = false;
+        startScreenshots();
+      }
+      const context = canvas.getContext('2d', { alpha: false });
+      const activateFallback = () => {
+        if (!webCodecs) return;
+        releaseGesture();
+        webCodecs = false; screen = fallback;
+        clearInterval(frameWatch);
+        pending.length = 0;
+        if (paint) cancelAnimationFrame(paint);
+        paint = 0; image?.close(); image = null;
+        if (decoder?.state !== 'closed') decoder?.close();
+        canvas.hidden = true; fallback.hidden = false;
+        status(words.fallback);
+        startScreenshots();
+      };
+      const input = $('textInput');
+      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${config.root}/ws`);
+      ws.binaryType = 'arraybuffer';
+      const send = (message) => {
+        if (message.type === 'text' && /[^\x00-\x7f]/.test(message.text) && !config.unicodeInputAvailable) {
+          status(words.unicodeUnavailable, true); return;
+        }
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        ws.send(JSON.stringify(message));
+        return true;
+      };
+      ws.onopen = () => status(webCodecs ? words.live : words.fallback);
+      ws.onclose = () => {status(words.disconnected, true); nativeFallback('transport');};
+      ws.onerror = () => {status(words.videoError, true); nativeFallback('transport');};
+      wrap.querySelectorAll('[data-key]').forEach((button) => button.addEventListener('click', () => {
+        send({ type: 'key', key: button.dataset.key }); $('moreMenu').open = false;
+      }));
+      $('typeButton').addEventListener('click', () => {
+        $('moreMenu').open = false; $('textEntry').hidden = false; input.focus();
+      });
+      input.addEventListener('blur', () => { $('textEntry').hidden = true; });
+      input.addEventListener('input', () => { if (!composition && input.value) { send({ type: 'text', text: input.value }); input.value = ''; } });
+      let composition = false;
+      input.addEventListener('compositionstart', () => { composition = true; });
+      input.addEventListener('compositionend', () => { composition = false; if (input.value) { send({ type: 'text', text: input.value }); input.value = ''; } });
+      input.addEventListener('beforeinput', (event) => { if (composition) event.stopPropagation(); });
+      window.addEventListener('keydown', (event) => {
+        if (event.target === input) return;
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key.length === 1) { send({ type: 'text', text: event.key }); event.preventDefault(); }
+        else if (['Enter','Backspace','Escape','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) {
+          send({ type: 'key', key: event.key }); event.preventDefault();
+        }
+      });
+      let activePointer = null, gesture = null, releasePending = false;
+      const releaseGesture = (phase = 'cancel', point) => {
+        activePointer = null;
+        if (!gesture) return;
+        const held = gesture;
+        // If the screenshot rotates before the codec header arrives, the old
+        // dimensions would be rejected by scrcpy. Retain the terminal event
+        // until current control dimensions arrive; do not start another finger.
+        if (!videoWidth || !videoHeight || (!webCodecs && screenshotWidth && screenshotHeight &&
+            videoWidth === held.width && videoHeight === held.height &&
+            Math.abs(videoWidth / videoHeight - screenshotWidth / screenshotHeight) > 0.02)) {
+          releasePending = true; return;
+        }
+        gesture = null; releasePending = false;
+        // Release is independent of screenshot readiness. Rotation uses the
+        // latest control-video dimensions; the old raster must not swallow up.
+        const terminal = { ...held, ...point, type: 'touch', phase,
+          width: videoWidth, height: videoHeight };
+        send(terminal);
+        // scrcpy 3.3.4 clears its tracked finger on ACTION_UP only. Cancel the
+        // App gesture first, then clear that pointer without completing a tap.
+        if (phase === 'cancel') send({ ...terminal, phase: 'up' });
+      };
+      const touch = (phase, event) => {
+        if (phase === 'cancel') { releaseGesture(); return; }
+        // scrcpy rejects positions whose size differs from its encoded video.
+        // A full-resolution ADB screenshot is only the display surface, never
+        // the control protocol's size (e.g. 1080x2400 vs 576x1280).
+        const width = webCodecs ? canvas.width : videoWidth;
+        const height = webCodecs ? canvas.height : videoHeight;
+        if (!width || !height) { releaseGesture(); status(words.sizeChanged, true); return; }
+        if (webCodecs && (width !== videoWidth || height !== videoHeight)) {
+          releaseGesture(); status(words.sizeChanged, true); return;
+        }
+        // Updating img.src can temporarily clear naturalWidth while its last
+        // completed image remains on screen. Bind input to that painted image's
+        // dimensions, not the next in-flight request.
+        if (!webCodecs && (!screenshotWidth || !screenshotHeight ||
+            Math.abs(width / height - screenshotWidth / screenshotHeight) > 0.02)) {
+          releaseGesture(); status(words.sizeChanged, true); return;
+        }
+        const rect = screen.getBoundingClientRect();
+        if (!rect.width || !rect.height) { releaseGesture(); return; }
+        const point = {
+          x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+          y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
+          width, height };
+        if (phase === 'up') { releaseGesture('up', point); return; }
+        if (phase === 'move' && !gesture) return;
+        if (send({ type: 'touch', phase, ...point })) gesture = point;
+      };
+      for (const target of [canvas, fallback]) {
+        // The screenshot is an input surface, not a draggable browser image.
+        // Native HTML drag would cancel our pointer stream mid-swipe.
+        target.addEventListener('dragstart', (event) => event.preventDefault());
+        target.addEventListener('pointerdown', (event) => {
+          if (activePointer !== null || releasePending) return;
+          activePointer = event.pointerId; target.setPointerCapture(event.pointerId); target.focus(); touch('down', event);
+        });
+        target.addEventListener('pointermove', (event) => { if (activePointer === event.pointerId) touch('move', event); });
+        for (const [name, phase] of [['pointerup','up'], ['pointercancel','cancel']]) {
+          target.addEventListener(name, (event) => {
+            if (activePointer !== event.pointerId) return;
+            touch(phase, event); activePointer = null;
+          });
+        }
+      }
+      window.addEventListener('blur', () => releaseGesture());
+      let codecConfig = new Uint8Array(), image = null, paint = 0, waitingKey = true;
+      const decoder = webCodecs ? new VideoDecoder({
+        error: () => activateFallback(),
+        output: (frame) => {
+          image?.close(); image = frame;
+          if (paint) return;
+          paint = requestAnimationFrame(() => {
+            paint = 0;
+            const current = image; image = null;
+            if (!current) return;
+            if (canvas.width !== current.displayWidth || canvas.height !== current.displayHeight) {
+              canvas.width = current.displayWidth; canvas.height = current.displayHeight;
+            }
+            context.drawImage(current, 0, 0); current.close();
+            lastPaintAt = Date.now();
+          });
+        },
+      }) : null;
+      function codecFromConfig(bytes) {
+        for (let i = 0; i + 7 < bytes.length; i++) {
+          const prefix = bytes[i] === 0 && bytes[i+1] === 0 &&
+            (bytes[i+2] === 1 || (bytes[i+2] === 0 && bytes[i+3] === 1));
+          if (!prefix) continue;
+          const start = i + (bytes[i+2] === 1 ? 3 : 4);
+          if ((bytes[start] & 31) === 7 && start + 4 <= bytes.length)
+            return `avc1.${Array.from(bytes.slice(start + 1, start + 4), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+        }
+        throw new Error('H.264 configuration has no SPS');
+      }
+      const pending = [];
+      let decoding = false;
+      async function pump() {
+        if (decoding || !decoder) return;
+        decoding = true;
+        try {
+          while (pending.length) {
+            while (decoder.decodeQueueSize >= 6) await new Promise((resolve) => setTimeout(resolve, 5));
+            const packet = pending.shift();
+            const flags = packet[0], timestamp = Number(new DataView(packet.buffer, packet.byteOffset).getBigUint64(1));
+            const bytes = packet.slice(9);
+            if (flags & 1) {
+              codecConfig = bytes;
+              const decoderConfig = { codec: codecFromConfig(bytes), optimizeForLatency: true };
+              if (!(await VideoDecoder.isConfigSupported(decoderConfig)).supported) {
+                activateFallback(); pending.length = 0; break;
+              }
+              decoder.configure(decoderConfig);
+              waitingKey = true;
+              continue;
+            }
+            const key = Boolean(flags & 2);
+            if (decoder.state !== 'configured' || (waitingKey && !key)) continue;
+            waitingKey = false;
+            const data = key ? new Uint8Array(codecConfig.length + bytes.length) : bytes;
+            if (key) { data.set(codecConfig); data.set(bytes, codecConfig.length); }
+            decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+          }
+        } catch { activateFallback(); pending.length = 0; }
+        finally { decoding = false; if (pending.length) queueMicrotask(pump); }
+      }
+      ws.onmessage = (event) => {
+        if (typeof event.data === 'string') {
+          try {
+            const size = JSON.parse(event.data);
+            if (size.type === 'video-size' && Number.isInteger(size.width) && Number.isInteger(size.height) &&
+                size.width >= 0 && size.height >= 0 && size.width <= 8192 && size.height <= 8192) {
+              const changed = videoWidth !== size.width || videoHeight !== size.height;
+              videoWidth = size.width; videoHeight = size.height;
+              if (changed || releasePending) releaseGesture();
+            }
+          } catch {}
+          return;
+        }
+        if (!webCodecs || !decoder || !(event.data instanceof ArrayBuffer)) return;
+        if (pending.length >= 120) { status(words.slow, true); ws.close(); return; }
+        pending.push(new Uint8Array(event.data));
+        pump();
+      };
+      // An open socket or a replayed GOP can outlive a stalled capture. Use
+      // current screenshots when nothing is painted, including a silent decoder
+      // stall. An idle/static screen may also switch: this is a safe display mode
+      // change, not a claim that the device or input transport is disconnected.
+      frameWatch = setInterval(() => {
+        if (webCodecs && !leavingPreview && document.visibilityState === 'visible' &&
+            Date.now() - lastPaintAt >= 4000) activateFallback();
+      }, 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') lastPaintAt = Date.now();
+        else releaseGesture();
+      });
+      window.addEventListener('pagehide', () => {
+        releaseGesture();
+        clearInterval(frameWatch); ws.close();
+        clearTimeout(screenshotTimer);
+        if (paint) cancelAnimationFrame(paint);
+        if (decoder?.state !== 'closed') decoder?.close();
+        image?.close();
+      });
+    }
+  </script>
+</body>
+</html>

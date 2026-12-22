@@ -75,7 +75,6 @@ const settingsChangedPropertiesSchema = z.discriminatedUnion('key', [
   z.object({ key: z.literal('context-inspector'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
   z.object({ key: z.literal('beta-features'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
   z.object({ key: z.literal('notify-user'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
-  z.object({ key: z.literal('prompt-prediction'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
   z.object({ key: z.literal('tower'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
   z.object({ key: z.literal('wait-for'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
   z.object({ key: z.literal('read-media-merged'), value: z.enum(['on', 'off']), ...settingsSourcePanel }),
@@ -518,35 +517,6 @@ export const rendererTrackEventSchema = z.discriminatedUnion('event', [
       session_id: shortStringSchema,
       duration_ms: clampedPerfMsSchema,
       cached: z.boolean(),
-    }),
-  }),
-  z.object({
-    event: z.literal('prediction_shown'),
-    properties: z.object({
-      prediction_id: shortStringSchema,
-      turn_id: z.number().int().nonnegative(),
-      duration_ms: clampedPerfMsSchema,
-      prediction_chars: clampedCountSchema,
-    }),
-  }),
-  z.object({
-    event: z.literal('prediction_accepted'),
-    properties: z.object({
-      prediction_id: shortStringSchema,
-      turn_id: z.number().int().nonnegative(),
-      duration_ms: clampedPerfMsSchema,
-      prediction_chars: clampedCountSchema,
-      key: z.enum(['tab', 'right']),
-    }),
-  }),
-  z.object({
-    event: z.literal('prediction_submitted'),
-    properties: z.object({
-      prediction_id: shortStringSchema,
-      turn_id: z.number().int().nonnegative(),
-      duration_ms: clampedPerfMsSchema,
-      prediction_chars: clampedCountSchema,
-      edited: z.boolean(),
     }),
   }),
   z.object({

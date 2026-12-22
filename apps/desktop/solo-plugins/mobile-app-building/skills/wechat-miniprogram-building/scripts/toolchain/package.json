@@ -1,0 +1,9 @@
+{
+  "name": "wechat-miniprogram-ci-toolchain",
+  "version": "2.1.31",
+  "private": true,
+  "description": "Pinned miniprogram-ci toolchain installed by setup.mjs via npm ci.",
+  "dependencies": {
+    "miniprogram-ci": "2.1.31"
+  }
+}

@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini-program preview</title>
+<style>html{color-scheme:dark light;font:14px system-ui}body{margin:0;background:#151719;color:#eee}header{padding:16px;display:flex;gap:12px;align-items:center}main{display:grid;place-items:center}#screen{max-width:min(100%,430px);max-height:calc(100vh - 100px);touch-action:none;user-select:none}#status{color:#bbb}#entry{position:fixed;opacity:0;width:1px;height:1px;bottom:0}#error{display:none;padding:32px;max-width:430px}button{font:inherit;padding:8px;border:1px solid #555;border-radius:8px;background:transparent;color:inherit}</style>
+<header><strong>Mini-program preview · Experimental</strong><span id="status">Connecting…</span><button id="reconnect">Reconnect</button></header>
+<aside style="padding:0 16px 12px;color:#bbb">Mirrors the Developer Tools simulator, not a phone. If interaction fails, use native Developer Tools.</aside>
+<main><img id="screen" alt="Developer tools simulator"><div id="error">Preview unavailable. Use the native WeChat Developer Tools window.</div></main>
+<input id="entry" aria-label="Type into focused simulator field" autocomplete="off">
+<script>
+const screen=document.querySelector('#screen'),status=document.querySelector('#status'),error=document.querySelector('#error'),entry=document.querySelector('#entry'),reconnect=document.querySelector('#reconnect');
+let ws,ready=false,pointer=null,lastMove=0,connecting=false,streamFailed=false,frameDecoded=false,inputNotice='',noticeUntil=0,retryTimer;
+let leaving=false;
+const viewerState=()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'viewer-state',active:!leaving&&document.visibilityState==='visible'&&document.hasFocus()}));};
+document.addEventListener('visibilitychange',viewerState);
+window.addEventListener('focus',viewerState);window.addEventListener('blur',viewerState);
+window.addEventListener('pagehide',()=>{leaving=true;viewerState();});
+window.addEventListener('pageshow',()=>{leaving=false;pointer=null;viewerState();if(!ws||ws.readyState>1){connecting=false;connect();}health();});
+const send=m=>{if((ready||m.type==='cancel')&&ws?.readyState===1)ws.send(JSON.stringify(m));};
+function actionState(h){reconnect.disabled=h.reconnectAvailable===false;reconnect.style.display=reconnect.disabled?'none':'';error.textContent=h.reconnectAvailable===false?(h.error||'Use native Developer Tools for this interface.'):'Preview unavailable. Use the native WeChat Developer Tools window.';}
+const point=e=>{const r=screen.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
+function connect(attempt=0){if(connecting||reconnect.disabled)return;clearTimeout(retryTimer);connecting=true;ready=false;frameDecoded=false;streamFailed=false;inputNotice='';screen.style.display='none';status.textContent='Connecting…';ws?.close();const socket=ws=new WebSocket(new URL('input',location.href).href.replace('http:','ws:'));socket.onopen=()=>connecting=false;socket.onclose=e=>{if(socket!==ws)return;connecting=false;pointer=null;ready=false;status.textContent='Disconnected';if(e.code===1012&&e.reason==='Project rebound'){reconnect.disabled=false;pointer=null;entry.value='';retryTimer=setTimeout(()=>{if(socket===ws)connect()},0);return;}if(e.code===1013&&attempt<4&&!reconnect.disabled)retryTimer=setTimeout(()=>{if(socket===ws)connect(attempt+1)},250*2**attempt);};socket.onmessage=e=>{if(socket!==ws)return;const m=JSON.parse(e.data);if(m.state)actionState(m);if(!m.ok){inputNotice=m.error;noticeUntil=Date.now()+2500;}else if(m.stage!=='gestureCancelled'){inputNotice='';noticeUntil=0;}};screen.src=new URL('stream',location.href);}
+screen.onload=()=>{frameDecoded=true;health();};
+screen.onerror=()=>{streamFailed=true;ready=false;screen.style.display='none';error.style.display='block';status.textContent='Stream disconnected';};
+screen.onpointerdown=e=>{if(!ready||pointer!==null)return;pointer=e.pointerId;screen.setPointerCapture(pointer);send({type:'begin',...point(e)});e.preventDefault();};
+screen.onpointermove=e=>{if(pointer!==e.pointerId||performance.now()-lastMove<40)return;lastMove=performance.now();send({type:'move',...point(e)});};
+screen.onpointerup=e=>{if(pointer!==e.pointerId)return;send(ready?{type:'end',...point(e)}:{type:'cancel'});pointer=null;if(ready)entry.focus({preventScroll:true});};
+screen.onpointercancel=()=>{send({type:'cancel'});pointer=null;};
+screen.onwheel=e=>{const scale=e.deltaMode===1?16:e.deltaMode===2?screen.clientHeight:1;send({type:'wheel',...point(e),dx:Math.max(-2000,Math.min(2000,e.deltaX*scale)),dy:Math.max(-2000,Math.min(2000,e.deltaY*scale))});e.preventDefault();};
+window.onblur=()=>{send({type:'cancel'});pointer=null;};
+let composing=false;
+const flushText=()=>{if(entry.value)send({type:'text',text:entry.value.slice(0,1024)});entry.value='';};
+entry.oncompositionstart=()=>{composing=true;};
+entry.oncompositionend=()=>{composing=false;flushText();};
+entry.oninput=e=>{if(!composing&&!e?.isComposing)flushText();};
+entry.onkeydown=e=>{
+  if(composing||e.isComposing||!['Backspace','Delete','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  if(e.metaKey||e.ctrlKey||e.altKey){inputNotice='Use native Developer Tools for modified keyboard shortcuts';noticeUntil=Date.now()+2500;return;}
+  send({type:'key',key:e.key,shift:Boolean(e.shiftKey)});
+};
+reconnect.onclick=()=>{if(!reconnect.disabled)connect();};
+async function health(){viewerState();try{const r=await fetch(new URL('health',location.href));const h=await r.json();actionState(h);const frameReady=h.ready&&frameDecoded&&!streamFailed;ready=frameReady&&h.inputReady!==false&&ws?.readyState===1;if(Date.now()>noticeUntil)inputNotice='';status.textContent=inputNotice||(ready?'Live':h.error||(ws?.readyState===1?'Connecting…':'Disconnected'));screen.style.display=frameReady?'block':'none';screen.style.opacity=ready?'1':'.55';error.style.display=frameReady&&(h.inputReady!==false||h.transient)?'none':'block';}catch{ready=false;screen.style.display='none';error.style.display='block';status.textContent='Disconnected';}}
+connect();health();setInterval(health,1000);
+</script>

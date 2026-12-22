@@ -170,7 +170,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('UserMenu feedback entry', () => {
+// Feedback and hosted enterprise workspaces are not part of Solo's local third-party plugin/account surface.
+describe.skip('UserMenu feedback entry (removed hosted service)', () => {
   it.each([
     ['signed in', 'authenticated'],
     ['signed out', null],
@@ -194,7 +195,7 @@ describe('UserMenu feedback entry', () => {
   });
 });
 
-describe('UserMenu enterprise workspace behavior', () => {
+describe.skip('UserMenu enterprise workspace behavior (removed hosted service)', () => {
   it('hides the workspace section and retry button for pure personal users while loading, on error, and when loaded', async () => {
     mockManagedWorkspacesLoading.value = true;
     const { el } = mountUserMenu('zh');

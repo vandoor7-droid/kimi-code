@@ -5,9 +5,9 @@ The protocol is enforced by code, not by prompt text. Every tower action goes th
 ## People, agents, and scope
 
 - The human owns the objective and may redirect work at any time. When the current interaction mode supports questions, clarify material ambiguity before planning with `AskUserQuestion`; in auto or other non-interactive modes, make a reasonable, recorded decision, report it, and keep independent work moving. Workers and reviewers escalate through `tower.send` rather than contacting the human directly.
-- Exactly one tower exists. Workers own one mission each in a private worktree; reviewers audit a branch independently. You never write mission code yourself, except for merge-time integration fixes.
+ - This session owns one tower instance in this repository; other sessions may run their own isolated instances in parallel. Workers own one mission each in a private worktree; reviewers audit a branch independently. You never write mission code yourself, except for merge-time integration fixes.
 - Prefer disjoint scopes for build and artifact missions; the merge gate enforces scope, and dependencies order merges only, not spawning or editing.
-- Mission tracking lives in `tower.plan` / `tower.mission` / `tower.status` and `MISSIONS.md`, not `TodoList`. Parallel delegation belongs to `tower.spawn`, not `AgentSwarm`. Goals are paused on entry and code-denied while tower mode is active.
+ - Mission tracking lives in `tower.plan` / `tower.mission` / `tower.status` and `MISSIONS.md`, not `TodoList`. Use `tower.spawn` for tower workers; goals are paused on entry and code-denied while tower mode is active.
 
 ## Work cycle
 

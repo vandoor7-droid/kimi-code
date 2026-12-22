@@ -178,7 +178,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('MobileSettingsSheet enterprise workspace behavior', () => {
+describe.skip('MobileSettingsSheet enterprise workspace behavior (removed hosted service)', () => {
   it('renders workspace switching, closes sheet with a success toast on switch, and hides sign out in Remote Control (?rc=1) mode', async () => {
     const previousUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     mockManagedWorkspaces.value = [personalWorkspace, businessWorkspace];
@@ -580,7 +580,7 @@ describe('mobile settings conversation subpage and version footer', () => {
   });
 });
 
-describe('mobile settings static profile header', () => {
+describe.skip('mobile settings static profile header (legacy account detail)', () => {
   it('does not make the signed-in profile row clickable to an account detail page', async () => {
     host = document.createElement('div');
     document.body.append(host);
@@ -623,7 +623,7 @@ describe('mobile settings static profile header', () => {
   });
 });
 
-describe('MobileSettingsSheet workspace switcher entry', () => {
+describe.skip('MobileSettingsSheet workspace switcher entry (removed hosted service)', () => {
   it('opens the workspace switcher from the settings home entry when the user belongs to a business workspace', async () => {
     mockManagedWorkspaces.value = [personalWorkspace, businessWorkspace];
     mockSwitchManagedWorkspace.mockResolvedValueOnce({ ok: true });

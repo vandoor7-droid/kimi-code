@@ -51,16 +51,10 @@ export type TowerEnterFailure =
       readonly entered: false;
       readonly reason: 'not-main-agent' | 'experiment-off' | 'feature-not-assembled' | 'tool-unavailable';
     }
-  | {
-      readonly entered: false;
-      readonly reason: 'owned-by-live-session';
-      readonly owner: string;
-      readonly ownerTitle?: string;
-    };
 
 export type TowerEnterResult = { readonly entered: true } | TowerEnterFailure;
 
-export type TowerExitReason = 'user' | 'takeover' | 'foreign-reconcile' | 'mode-mutex' | 'tool-unavailable';
+export type TowerExitReason = 'user' | 'mode-mutex' | 'tool-unavailable';
 
 export function towerEnterFailureMessage(failure: TowerEnterFailure): string {
   switch (failure.reason) {
@@ -72,13 +66,6 @@ export function towerEnterFailureMessage(failure: TowerEnterFailure): string {
       return 'the tower feature is not assembled in this process; a restart is required';
     case 'tool-unavailable':
       return 'TowerExec is not available in this session (its tool allowlist predates TowerExec or disables it); start a new session to use Tower mode, or enable TowerExec in the tool policy';
-    case 'owned-by-live-session': {
-      const owner =
-        failure.ownerTitle === undefined
-          ? failure.owner
-          : `${failure.ownerTitle} (${failure.owner})`;
-      return `another live session owns the workspace tower (session ${owner})`;
-    }
   }
 }
 

@@ -1345,7 +1345,8 @@ describe('useWorkspaceState — startSessionAndActivateSkill', () => {
       'sess_new',
       true,
     );
-    expect(persistSessionProfile.mock.calls[0]![0]).not.toHaveProperty('planMode', true);
+    expect(persistSessionProfile.mock.calls[0]![0]).toMatchObject({ planMode: true, swarmMode: true, towerMode: false });
+    expect(modeStore().planModeBySession['sess_new']).toBe(true);
     expect(modeStore().planArmedBySession['sess_new']).toBe(true);
     expect(activateSkill).toHaveBeenCalledWith('pre-changelog', undefined, undefined, 'sess_new', {
       snapshot: undefined,
@@ -2612,6 +2613,7 @@ describe('useWorkspaceState — snapshot prompt recovery', () => {
     expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', {
       goalObjective: prompt.text,
       planMode: false,
+      swarmMode: false,
       towerMode: false,
     });
     expect(modeStore().goalModeBySession.sess_1).toBe(false);
@@ -2658,13 +2660,13 @@ describe('useWorkspaceState — snapshot prompt recovery', () => {
 
     await ws.sendPrompt(ws.createPromptEnvelope({ text: 'make a plan' }));
 
-    expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', { planMode: true, towerMode: false });
+    expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', { planMode: true, swarmMode: false, towerMode: true });
     expect(apiMock.submitPrompt).toHaveBeenCalledOnce();
     expect(apiMock.updateSession.mock.invocationCallOrder[0]!).toBeLessThan(
       apiMock.submitPrompt.mock.invocationCallOrder[0]!,
     );
     expect(modeStore().planArmedBySession.sess_1).toBe(false);
-    expect(modeStore().towerModeBySession.sess_1).toBe(false);
+    expect(modeStore().towerModeBySession.sess_1).toBe(true);
   });
 
   it('disarming a live plan mode writes the daemon at once', async () => {
@@ -2678,7 +2680,7 @@ describe('useWorkspaceState — snapshot prompt recovery', () => {
 
     ws.setPlanMode(false);
 
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ planMode: false }, 'sess_1');
+    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ planMode: false, swarmMode: false, towerMode: false }, 'sess_1');
     expect(modeStore().planArmedBySession.sess_1).toBe(false);
   });
 
@@ -2697,7 +2699,7 @@ describe('useWorkspaceState — snapshot prompt recovery', () => {
     ws.setPlanMode(true);
     const send = ws.sendPrompt(ws.createPromptEnvelope({ text: 'make a plan' }));
     await vi.waitFor(() =>
-      expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', { planMode: true, towerMode: false }),
+      expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', { planMode: true, swarmMode: false, towerMode: false }),
     );
 
     ws.setPlanMode(false);
@@ -3138,7 +3140,7 @@ describe('useWorkspaceState — snapshot prompt recovery', () => {
 
     await ws.steerPrompt(ws.createPromptEnvelope({ text: 'live text' }));
 
-    expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', { planMode: true, towerMode: false });
+    expect(apiMock.updateSession).toHaveBeenCalledWith('sess_1', { planMode: true, swarmMode: false, towerMode: false });
     expect(apiMock.submitPrompt).toHaveBeenCalledOnce();
     expect(modeStore().planArmedBySession.sess_1).toBe(false);
   });
@@ -4655,7 +4657,7 @@ describe('useWorkspaceState — grouped initial session load (view=by_workspace)
 });
 
 describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
-  it('enabling swarm disables tower for the active session', async () => {
+  it('enabling swarm keeps tower active for the same session', async () => {
     resetClientState();
     modeStore().towerModeBySession = { sess_1: true };
     const deps = createDeps();
@@ -4664,12 +4666,11 @@ describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
     ws.setSwarmMode(true);
 
     await vi.waitFor(() => expect(modeStore().swarmModeBySession['sess_1']).toBe(true));
-    expect(modeStore().towerModeBySession['sess_1']).toBe(false);
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ swarmMode: true }));
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ towerMode: false }));
+    expect(modeStore().towerModeBySession['sess_1']).toBe(true);
+    expect(deps.persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ swarmMode: true, towerMode: true }), 'sess_1');
   });
 
-  it('enabling tower disables swarm for the active session', async () => {
+  it('enabling tower keeps swarm active for the same session', async () => {
     resetClientState();
     modeStore().swarmModeBySession = { sess_1: true };
     const deps = createDeps();
@@ -4678,9 +4679,8 @@ describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
     void ws.setTowerMode(true);
 
     await vi.waitFor(() => expect(modeStore().towerModeBySession['sess_1']).toBe(true));
-    expect(modeStore().swarmModeBySession['sess_1']).toBe(false);
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ towerMode: true }), 'sess_1');
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ swarmMode: false }), 'sess_1');
+    expect(modeStore().swarmModeBySession['sess_1']).toBe(true);
+    expect(deps.persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ towerMode: true, swarmMode: true }), 'sess_1');
   });
 
   it('enabling tower sends the disarm fields even when the local mirror shows them off', async () => {
@@ -4702,7 +4702,7 @@ describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
     ws.setSwarmMode(true);
 
     await vi.waitFor(() => expect(modeStore().swarmModeBySession['sess_1']).toBe(true));
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ swarmMode: true, towerMode: false });
+    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ planMode: false, swarmMode: true, towerMode: false }, 'sess_1');
   });
 
   it('a send right after enabling swarm waits for the mutual-exclusion write to land', async () => {
@@ -4733,14 +4733,14 @@ describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
 
     resolveProfile(true);
     await send;
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ swarmMode: true, towerMode: false });
+    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ planMode: false, swarmMode: true, towerMode: true }, 'sess_1');
     expect(apiMock.submitPrompt).toHaveBeenCalledOnce();
     expect(deps.persistSessionProfile.mock.invocationCallOrder[0]!).toBeLessThan(
       apiMock.submitPrompt.mock.invocationCallOrder[0]!,
     );
   });
 
-  it('mutual exclusion applies to draft modes when there is no active session', () => {
+  it('draft Tower and Swarm can both be selected without an active session', () => {
     resetClientState();
     sessionsStore().setActiveSessionId(undefined);
     const deps = createDeps();
@@ -4748,11 +4748,10 @@ describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
 
     void ws.setTowerMode(true);
     expect(modeStore().draftModes.towerMode).toBe(true);
-    expect(modeStore().draftModes.swarmMode).toBe(false);
 
     ws.setSwarmMode(true);
     expect(modeStore().draftModes.swarmMode).toBe(true);
-    expect(modeStore().draftModes.towerMode).toBe(false);
+    expect(modeStore().draftModes.towerMode).toBe(true);
   });
 
   it('a failed mode write rejects the send instead of running it in the old mode', async () => {
@@ -4781,7 +4780,7 @@ describe('useWorkspaceState — tower/swarm mutual exclusion', () => {
 });
 
 describe('useWorkspaceState — tower/plan mutual exclusion', () => {
-  it('enabling tower disarms an armed plan intent in the same profile write', async () => {
+  it('enabling tower keeps the armed plan intent', async () => {
     resetClientState();
     modeStore().planArmedBySession = { sess_1: true };
     const deps = createDeps();
@@ -4790,12 +4789,12 @@ describe('useWorkspaceState — tower/plan mutual exclusion', () => {
     void ws.setTowerMode(true);
 
     await vi.waitFor(() => expect(modeStore().towerModeBySession['sess_1']).toBe(true));
-    expect(modeStore().planArmedBySession['sess_1']).toBe(false);
+    expect(modeStore().planArmedBySession['sess_1']).toBe(true);
     expect(deps.persistSessionProfile).toHaveBeenCalledTimes(1);
     expect(deps.persistSessionProfile).toHaveBeenCalledWith({ towerMode: true, swarmMode: false, planMode: false }, 'sess_1');
   });
 
-  it('enabling tower disables a live daemon-side plan mode', async () => {
+  it('enabling tower keeps a live daemon-side plan mode', async () => {
     resetClientState();
     modeStore().planModeBySession = { sess_1: true };
     const deps = createDeps();
@@ -4804,9 +4803,9 @@ describe('useWorkspaceState — tower/plan mutual exclusion', () => {
     void ws.setTowerMode(true);
 
     await vi.waitFor(() => expect(modeStore().towerModeBySession['sess_1']).toBe(true));
-    expect(modeStore().planModeBySession['sess_1']).toBe(false);
+    expect(modeStore().planModeBySession['sess_1']).toBe(true);
     expect(deps.persistSessionProfile).toHaveBeenCalledTimes(1);
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ towerMode: true, swarmMode: false, planMode: false }, 'sess_1');
+    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ towerMode: true, swarmMode: false, planMode: true }, 'sess_1');
   });
 
   it('enabling tower with a base forwards towerBase on the same profile write', async () => {
@@ -4835,7 +4834,7 @@ describe('useWorkspaceState — tower/plan mutual exclusion', () => {
     expect(modeStore().draftModes.towerBase).toBeUndefined();
   });
 
-  it('arming plan disables tower through the real shielded write, unconditionally', async () => {
+  it('arming plan keeps Tower active and needs no profile write', () => {
     resetClientState();
     modeStore().towerModeBySession = { sess_1: true };
     const deps = createDeps();
@@ -4844,22 +4843,11 @@ describe('useWorkspaceState — tower/plan mutual exclusion', () => {
     ws.setPlanMode(true);
 
     expect(modeStore().planArmedBySession['sess_1']).toBe(true);
-    expect(modeStore().towerModeBySession['sess_1']).toBe(false);
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ towerMode: false }, 'sess_1');
+    expect(modeStore().towerModeBySession['sess_1']).toBe(true);
+    expect(deps.persistSessionProfile).not.toHaveBeenCalled();
   });
 
-  it('arming plan persists the tower disarm even when the local mirror shows tower off', async () => {
-    resetClientState();
-    const deps = createDeps();
-    const ws = createWorkspaceRig(deps);
-
-    ws.setPlanMode(true);
-
-    expect(deps.persistSessionProfile).toHaveBeenCalledWith({ towerMode: false }, 'sess_1');
-    expect(modeStore().towerModeBySession['sess_1']).toBe(false);
-  });
-
-  it('mutual exclusion applies to draft modes when there is no active session', () => {
+  it('draft Plan and Tower stay independently selected without an active session', () => {
     resetClientState();
     sessionsStore().setActiveSessionId(undefined);
     const deps = createDeps();
@@ -4870,11 +4858,7 @@ describe('useWorkspaceState — tower/plan mutual exclusion', () => {
 
     ws.setPlanMode(true);
     expect(modeStore().draftModes.planMode).toBe(true);
-    expect(modeStore().draftModes.towerMode).toBe(false);
-
-    void ws.setTowerMode(true);
     expect(modeStore().draftModes.towerMode).toBe(true);
-    expect(modeStore().draftModes.planMode).toBe(false);
   });
 
   it('swarm and plan stay compatible — arming plan keeps swarm on', () => {
@@ -5292,7 +5276,7 @@ describe('useWorkspaceState — draft tower mode persists on session creation', 
     const sid = await ws.startSessionAndSendPrompt('wd_1', ws.createPromptEnvelope({ text: 'hello' }));
 
     expect(sid).toEqual({ sessionId: 'sess_new', promptRejected: false });
-    expect(persistSessionProfile).toHaveBeenCalledWith({ towerMode: true }, 'sess_new');
+    expect(persistSessionProfile).toHaveBeenCalledWith(expect.objectContaining({ towerMode: true, planMode: false, swarmMode: false }), 'sess_new');
     expect(persistSessionProfile.mock.invocationCallOrder[0]).toBeLessThan(
       apiMock.submitPrompt.mock.invocationCallOrder[0]!,
     );
@@ -5947,32 +5931,5 @@ describe('setNotifyUserEnabled', () => {
     expect(configStore().experimentalFeatures.find((f) => f.id === 'tower')?.enabled).toBe(true);
     expect(configStore().experimentalFeatures.find((f) => f.id === 'tower')?.active).toBe(true);
     expect(configStore().experimentalFlags['tower']).toBe(true);
-  });
-});
-
-describe('setPromptPredictionEnabled', () => {
-  beforeEach(() => {
-    apiMock.setConfig.mockReset();
-    apiMock.getMeta.mockReset();
-    configStore().resetConfig();
-    configStore().experimentalBeta = {
-      profile: 'cli',
-      enabled: false,
-      source: 'default',
-      env: 'KIMI_CODE_EXPERIMENTAL_FLAG',
-    };
-  });
-
-  it('does not update prompt_prediction flag when the config write fails', async () => {
-    apiMock.setConfig.mockRejectedValueOnce(new Error('write conflict'));
-    expect(await configStore().setPromptPredictionEnabled(true)).toBe(false);
-    expect(configStore().experimentalFlags['prompt_prediction']).toBeUndefined();
-  });
-
-  it('updates prompt_prediction flag only after a successful write', async () => {
-    apiMock.setConfig.mockResolvedValue({ providers: {}, defaultModel: 'model-new' });
-    apiMock.getMeta.mockResolvedValue(null);
-    expect(await configStore().setPromptPredictionEnabled(true)).toBe(true);
-    expect(configStore().experimentalFlags['prompt_prediction']).toBe(true);
   });
 });

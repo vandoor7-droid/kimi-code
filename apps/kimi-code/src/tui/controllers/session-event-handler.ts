@@ -165,8 +165,6 @@ export interface SessionEventHost {
   completedCompactionSerial: number;
   handleTurnStarted?(event: TurnStartedEvent): void;
   handleTurnEnded?(event: TurnEndedEvent): void;
-  handlePromptPredictionTurnEnded?(event: TurnEndedEvent): void;
-  handlePromptPredictionIdle?(): void;
   readonly btwPanelController: BtwPanelController;
   readonly tasksBrowserController: TasksBrowserController;
   readonly surveyController: SurveyController;
@@ -501,7 +499,6 @@ export class SessionEventHandler {
     this.settleUnrecordedPrompts(event);
     this.host.streamingUI.resetToolUi();
     this.host.streamingUI.finalizeTurn(sendQueued);
-    this.host.handlePromptPredictionTurnEnded?.(event);
     this.host.recordSessionActivity();
     this.renderPendingModelBlockedFallback();
     this.currentTurnHasAssistantText = false;
@@ -523,7 +520,6 @@ export class SessionEventHandler {
     this.scheduleQueuedGoalPromotion();
     if (event.continuation !== undefined && event.continuation !== 'turn') {
       this.host.streamingUI.finalizeContinuation(sendQueued, event.continuation, event.turnId);
-      this.host.handlePromptPredictionIdle?.();
     }
   }
 
@@ -1321,7 +1317,6 @@ export class SessionEventHandler {
     if (!hasActiveTurn && this.host.state.appState.loopLifecycleEvents === true) {
       this.host.setAppState({ isCompacting: false });
       this.host.streamingUI.resumeContinuation(sendQueued);
-      this.host.handlePromptPredictionIdle?.();
       return;
     }
     if (!hasActiveTurn && this.host.state.scheduledCompaction === undefined && !this.host.state.queuedMessageDispatchPending) {

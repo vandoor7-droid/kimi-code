@@ -4,11 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, vi, type TestContext } from 'vitest';
 
-import type { ISessionScopeHandle } from '#/_base/di/scope';
-import { Event } from '#/_base/event';
 import { IAgentModeMutexService } from '#/agent/modeMutex/modeMutex';
-import { TowerStore } from '#/features/tower/protocol/index';
-import { ISessionManager } from '#/app/sessionManager/sessionManager';
 import { IEventBus } from '#/app/event/eventBus';
 import { IFlagService } from '#/app/flag/flag';
 import { GoalUpdated } from '#/features/goal/goalOps';
@@ -63,7 +59,7 @@ describe('AgentModeMutexService integration', () => {
     });
   });
 
-  it('entering plan exits active tower', async (context) => {
+  it('entering plan leaves an active tower running (modes coexist)', async (context) => {
     await withAgent(context, async (agent) => {
       await agent.get(IAgentTowerService).enter();
       expect(agent.get(IAgentTowerService).isActive).toBe(true);
@@ -71,11 +67,11 @@ describe('AgentModeMutexService integration', () => {
       await agent.get(IAgentPlanService).enter();
 
       expect(await agent.get(IAgentPlanService).status()).not.toBeNull();
-      expect(agent.get(IAgentTowerService).isActive).toBe(false);
+      expect(agent.get(IAgentTowerService).isActive).toBe(true);
     });
   });
 
-  it('entering swarm exits active tower', async (context) => {
+  it('entering swarm leaves an active tower running (modes coexist)', async (context) => {
     await withAgent(context, async (agent) => {
       await agent.get(IAgentTowerService).enter();
       expect(agent.get(IAgentTowerService).isActive).toBe(true);
@@ -83,29 +79,29 @@ describe('AgentModeMutexService integration', () => {
       agent.get(IAgentSwarmService).enter('manual');
 
       expect(agent.get(IAgentSwarmService).isActive).toBe(true);
-      expect(agent.get(IAgentTowerService).isActive).toBe(false);
+      expect(agent.get(IAgentTowerService).isActive).toBe(true);
     });
   });
 
-  it('entering tower exits active plan', async (context) => {
+  it('entering tower leaves an active plan running (modes coexist)', async (context) => {
     await withAgent(context, async (agent) => {
       await agent.get(IAgentPlanService).enter();
 
       await agent.get(IAgentTowerService).enter();
 
       expect(agent.get(IAgentTowerService).isActive).toBe(true);
-      expect(await agent.get(IAgentPlanService).status()).toBeNull();
+      expect(await agent.get(IAgentPlanService).status()).not.toBeNull();
     });
   });
 
-  it('entering tower exits active swarm', async (context) => {
+  it('entering tower leaves an active swarm running (modes coexist)', async (context) => {
     await withAgent(context, async (agent) => {
       agent.get(IAgentSwarmService).enter('manual');
 
       await agent.get(IAgentTowerService).enter();
 
       expect(agent.get(IAgentTowerService).isActive).toBe(true);
-      expect(agent.get(IAgentSwarmService).isActive).toBe(false);
+      expect(agent.get(IAgentSwarmService).isActive).toBe(true);
     });
   });
 
@@ -149,7 +145,7 @@ describe('AgentModeMutexService integration', () => {
     });
   });
 
-  it('reconciles legacy sessions restored with tower and other modes active together', async (context) => {
+  it('restores legacy sessions with tower, plan, and swarm active together (modes coexist)', async (context) => {
     const records: WireRecord[] = [
       { type: 'tower_mode.enter', agentId: 'main', sessionId: 'test-session', time: 1 },
       { type: 'plan_mode.enter', agentId: 'main', id: 'legacy-plan', time: 2 },
@@ -161,75 +157,20 @@ describe('AgentModeMutexService integration', () => {
       context,
       async (agent) => {
         expect(agent.get(IAgentTowerService).isActive).toBe(true);
-        expect(await agent.get(IAgentPlanService).status()).toBeNull();
-        expect(agent.get(IAgentSwarmService).isActive).toBe(false);
-        expect(agent.get(IAgentGoalService).getGoal().goal?.status).toBe('paused');
-        const appended = persistence.records.slice(records.length);
-        expect(appended.filter((record) => record.type === 'goal.update')).toEqual([
-          expect.objectContaining({ status: 'paused', reason: 'Paused after agent resume', actor: 'runtime' }),
-        ]);
-        expect(appended.filter((record) => record.type === 'plan_mode.exit')).toHaveLength(1);
-        expect(appended.filter((record) => record.type === 'swarm_mode.exit')).toHaveLength(1);
-        expect(appended.filter((record) => record.type === 'tower_mode.exit')).toHaveLength(0);
-      },
-      { autoStart: false },
-      wireRecordPersistenceServices(persistence),
-    );
-  });
-
-  it('reconciles a live foreign tower owner before applying mutex on restore', async (context) => {
-    const records: WireRecord[] = [
-      { type: 'tower_mode.enter', agentId: 'main', sessionId: 'session-original', time: 1 },
-      { type: 'plan_mode.enter', agentId: 'main', id: 'fork-plan', time: 2 },
-      { type: 'swarm_mode.enter', agentId: 'main', trigger: 'manual', time: 3 },
-      { type: 'goal.create', agentId: 'main', goalId: 'g1', objective: 'keep me intact', time: 4 },
-    ];
-    const persistence = new InMemoryWireRecordPersistence(records);
-    await withAgent(
-      context,
-      async (agent) => {
-        expect(agent.get(IAgentTowerService).isActive).toBe(false);
-        expect(await agent.get(IAgentPlanService).status()).toMatchObject({ id: 'fork-plan' });
+        expect(await agent.get(IAgentPlanService).status()).not.toBeNull();
         expect(agent.get(IAgentSwarmService).isActive).toBe(true);
         expect(agent.get(IAgentGoalService).getGoal().goal?.status).toBe('paused');
         const appended = persistence.records.slice(records.length);
         expect(appended.filter((record) => record.type === 'goal.update')).toEqual([
           expect.objectContaining({ status: 'paused', reason: 'Paused after agent resume', actor: 'runtime' }),
         ]);
-        expect(appended.filter((record) => record.type === 'tower_mode.exit')).toHaveLength(1);
         expect(appended.filter((record) => record.type === 'plan_mode.exit')).toHaveLength(0);
         expect(appended.filter((record) => record.type === 'swarm_mode.exit')).toHaveLength(0);
+        expect(appended.filter((record) => record.type === 'tower_mode.exit')).toHaveLength(0);
       },
       { autoStart: false },
       wireRecordPersistenceServices(persistence),
-      sessionService(ISessionManager, {
-        get: (id: string) =>
-          id === 'session-original' ? ({} as ISessionScopeHandle) : undefined,
-        list: () => [],
-        onDidCreateSession: Event.None,
-        onWillCloseSession: Event.None,
-      } as unknown as ISessionManager),
     );
-  });
-
-  it('leaves existing modes intact when tower roster adoption fails before applying mutex', async (context) => {
-    await withAgent(context, async (agent) => {
-      await agent.get(IAgentPlanService).enter();
-      await agent.get(IAgentGoalService).createGoal({ objective: 'keep it' });
-      const adopt = vi
-        .spyOn(TowerStore.prototype, 'adopt')
-        .mockRejectedValueOnce(new Error('roster lock failed'));
-      try {
-        await expect(agent.get(IAgentTowerService).enter()).rejects.toThrow(
-          'roster lock failed',
-        );
-        expect(agent.get(IAgentTowerService).isActive).toBe(false);
-        expect(await agent.get(IAgentPlanService).status()).not.toBeNull();
-        expect(agent.get(IAgentGoalService).getGoal().goal?.status).toBe('active');
-      } finally {
-        adopt.mockRestore();
-      }
-    });
   });
 
   it('keeps tower active when plan directory creation fails', async (context) => {

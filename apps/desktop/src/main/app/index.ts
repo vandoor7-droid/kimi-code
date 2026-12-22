@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import path from 'node:path';
 
 import { startCrashReporter } from '../diagnostics/crash-reporter';
 import { initMainLogging, log, logLaunchBanner } from '../diagnostics/log';
@@ -28,9 +29,17 @@ if (!app.isPackaged && process.env['KIMI_DESKTOP_DEV_SUPERVISOR'] === '1') {
 }
 
 if (isCanaryVersion(app.getVersion())) {
-  app.setName('Kimi Code Canary');
+  app.setName('Kimi Code Solo Canary');
 } else if (isPreviewVersion(app.getVersion())) {
-  app.setName('Kimi Code Preview');
+  app.setName('Kimi Code Solo Preview');
+} else if (typeof app.setName === 'function') {
+  // Packaged Linux/Windows builds derive app.getName() from package name unless set explicitly.
+  app.setName('Kimi Code Solo');
+}
+
+// Solo uses its own private Kimi home; never read or migrate the official desktop credentials/sessions.
+if (process.env['KIMI_CODE_HOME'] === undefined || process.env['KIMI_CODE_HOME'].trim() === '') {
+  process.env['KIMI_CODE_HOME'] = path.join(app.getPath('userData'), 'kimi-home');
 }
 
 if (e2eWindowMode() === 'quiet' && process.platform === 'darwin') app.setActivationPolicy('prohibited');

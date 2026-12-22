@@ -80,6 +80,45 @@ describe('DaemonKimiWebApi plugins', () => {
     });
   });
 
+  it('sends the user index source as an encoded query parameter when listing the marketplace', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(envelope({ entries: [wireEntry] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const source = 'https://plugins.example.test/index.json?channel=beta';
+
+    await makeApi().listPluginMarketplace(source);
+
+    const [url] = fetchMock.mock.calls[0] as [string];
+    const parsed = new URL(url);
+    expect(parsed.origin + parsed.pathname).toBe('http://test.local/api/v1/plugins/marketplace');
+    expect(parsed.searchParams.get('source')).toBe(source);
+  });
+
+  it('forwards marketplace_source when previewing and installing an entry from a user index', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(envelope({ skills: [{ name: 'demo' }], mcp_servers: [] }))
+      .mockResolvedValueOnce(envelope(wirePlugin));
+    vi.stubGlobal('fetch', fetchMock);
+    const source = '/plugins/index.json';
+
+    await makeApi().previewPlugin({ marketplaceId: 'demo', marketplaceSource: source });
+    await makeApi().installPlugin({
+      marketplaceId: 'demo',
+      expectedVersion: '1.2.3',
+      expectedSha256: 'a'.repeat(64),
+      marketplaceSource: source,
+    });
+
+    const previewBody = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    const installBody = JSON.parse(fetchMock.mock.calls[1]![1].body as string);
+    expect(previewBody).toEqual({ marketplace_id: 'demo', marketplace_source: source });
+    expect(installBody).toEqual({
+      marketplace_id: 'demo',
+      expected_version: '1.2.3',
+      expected_sha256: 'a'.repeat(64),
+      marketplace_source: source,
+    });
+  });
+
   it('maps a non-envelope JSON error to the HTTP status as code', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ statusCode: 404, message: 'Not Found' }), { status: 404 }),
@@ -209,6 +248,29 @@ describe('DaemonKimiWebApi plugins', () => {
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('http://test.local/api/v1/plugins/kimi-cu:remove');
+    expect(init.method).toBe('POST');
+  });
+
+  it('setPluginMcpServerEnabled POSTs an encoded plugin/server path and explicit enabled flag', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(envelope({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(makeApi().setPluginMcpServerEnabled('local/demo', 'server one', false)).resolves.toEqual({ ok: true });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://test.local/api/v1/plugins/local%2Fdemo/mcp-servers/server%20one');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ enabled: false });
+  });
+
+  it('clearPluginTrash POSTs to the static trash endpoint and returns the removed count', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(envelope({ removed: 3 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(makeApi().clearPluginTrash()).resolves.toEqual({ removed: 3 });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://test.local/api/v1/plugins/trash/clear');
     expect(init.method).toBe('POST');
   });
 });

@@ -1,5 +1,10 @@
-import { isDaemonApiError, MANAGED_KIMI_CODE_PROVIDER_ID } from '@moonshot-ai/app-core/api';
+import { isDaemonApiError } from '@moonshot-ai/app-core/api';
 
+/**
+ * Solo has no hosted account or membership gate. `login` and `upgrade` remain
+ * in the type only for wire compatibility with upstream callers; this module
+ * never returns them. Missing configuration is always a local BYOK action.
+ */
 export type ChatGateVerdict = 'ok' | 'login' | 'upgrade' | 'pick-model' | 'configure-model';
 
 export interface ChatGateInput {
@@ -29,13 +34,11 @@ export function resolveChatModel(
 }
 
 export function computeGateVerdict(input: ChatGateInput): ChatGateVerdict {
-  if (input.chatModel !== null) {
-    return input.isFree && input.chatModelManaged ? 'upgrade' : 'ok';
-  }
+  // A resolved model is usable without any hosted identity or subscription.
+  if (input.chatModel !== null) return 'ok';
   if (input.modelsReady) return 'ok';
   if (input.hasModels) return 'pick-model';
-  if (!input.signedIn) return 'login';
-  if (input.isFree) return 'upgrade';
+  // No provider/model configured: guide the user to local BYOK settings.
   return 'configure-model';
 }
 
@@ -51,17 +54,10 @@ export function mapDaemonAuthError(
   if (!isDaemonApiError(err)) return null;
   switch (err.code) {
     case AUTH_PROVISIONING_REQUIRED_CODE:
-      return 'configure-model';
-    case AUTH_TOKEN_MISSING_CODE: {
-      const details: unknown = err.details;
-      const providerId =
-        details !== null && typeof details === 'object'
-          ? (details as { provider_id?: unknown }).provider_id
-          : undefined;
-      return providerId === MANAGED_KIMI_CODE_PROVIDER_ID ? 'login' : 'configure-model';
-    }
+    case AUTH_TOKEN_MISSING_CODE:
     case AUTH_TOKEN_UNAUTHORIZED_CODE:
-      return 'login';
+      // Legacy managed-provider errors stay local: configure BYOK instead of opening official login.
+      return 'configure-model';
     case AUTH_MODEL_NOT_RESOLVED_CODE:
       return opts.hasModels ? 'pick-model' : 'configure-model';
     default:

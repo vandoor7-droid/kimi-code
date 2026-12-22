@@ -22,12 +22,12 @@ function feature(
   overrides: Partial<ExperimentalFeatureState> = {},
 ): ExperimentalFeatureState {
   return {
-    id: 'prompt_prediction',
-    title: 'Prompt prediction',
-    description: 'Predict the next prompt after a completed main-agent turn.',
+    id: 'wait_for',
+    title: 'Wait for background tasks',
+    description: 'Wait for a background task to finish.',
     stage: 'experimental',
     effectTiming: 'immediate',
-    env: 'KIMI_CODE_EXPERIMENTAL_PROMPT_PREDICTION',
+    env: 'KIMI_CODE_EXPERIMENTAL_WAIT_FOR',
     enabled: false,
     active: false,
     source: 'default',

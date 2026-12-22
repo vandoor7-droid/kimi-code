@@ -1,0 +1,61 @@
+{
+    "$schema":  "https://statics.kimi.ai/catalog/schemas/kimi.plugin.schema.json",
+    "name":  "kimi-cu-win",
+    "version":  "0.3.14",
+    "description":  "Windows Computer Use through persistent JavaScript cells, @kimi/cu and the installed native runtime. If you have not already read this plugin\u0027s skill, read it before use.",
+    "keywords":  [
+                     "computer-use",
+                     "windows",
+                     "automation",
+                     "node-repl"
+                 ],
+    "author":  "Moonshot AI",
+    "license":  "Proprietary",
+    "skills":  "./skills/",
+    "interface":  {
+                      "displayName":  "Kimi Computer Use for Windows",
+                      "shortDescription":  "脚本式 Windows 桌面操作",
+                      "longDescription":  "通过持久 JavaScript 单元格观察和操作 Windows 桌面，支持截图、UIA、真实鼠标键盘和脚本编排。需要 Windows 10 1903 或更新的 x64 系统、已解锁的交互式桌面、KimiCU runtime 0.3.0+，以及宿主 PATH 中的 Node.js 24.15.0+。插件携带 NodeRepl 和 @kimi/cu，不包含 Node.js 或 native runtime。先从 https://cdn.kimi.com/kimi-computer-use-windows/latest/setup_windows.cmd 安装 runtime，再安装完整插件并重启宿主。执行输入时可能激活窗口并接管鼠标键盘。",
+                      "developerName":  "Moonshot AI",
+                      "tryPrompts":  [
+                                         "打开记事本并输入一段测试文字"
+                                     ],
+                      "iconUrl":  "https://cdn.kimi.com/kimi-computer-use-windows/assets/icon.png",
+                      "category":  "PRODUCTIVITY",
+                      "hostKind":  "local",
+                      "platforms":  [
+                                        "windows"
+                                    ],
+                      "mcpOverrides":  {
+                                           "win":  {
+                                                       "displayName":  "KimiCU JavaScript",
+                                                       "description":  "通过持久 JavaScript 单元格操作 Windows 桌面",
+                                                       "iconUrl":  "https://cdn.kimi.com/kimi-computer-use-windows/assets/icon.png"
+                                                   }
+                                       },
+                      "defaultLocale":  "zh-CN",
+                      "locales":  "./locales/",
+                      "skillOverrides":  {
+                                             "kimi-cu":  {
+                                                             "displayName":  "Windows 桌面操作",
+                                                             "description":  "使用 NodeRepl 与 @kimi/cu 观察和操作桌面"
+                                                         }
+                                         }
+                  },
+    "mcpServers":  {
+                       "win":  {
+                                   "command":  "./runtime/node-repl.exe",
+                                   "args":  [
+
+                                            ],
+                                   "cwd":  "./",
+                                   "enabledTools":  [
+                                                        "js",
+                                                        "js_reset",
+                                                        "js_add_node_module_dir"
+                                                    ],
+                                   "toolTimeoutMs":  660000
+                               }
+                   },
+    "skillInstructions":  "This is KimiCU code mode. Read the kimi-cu Skill and its references before using this plugin js tool; do not use the legacy MCP API."
+}

@@ -71,7 +71,7 @@ const pluginCommandEntrySchema = z.object({
 
 const pluginManifestKindSchema = z.enum(['kimi-plugin-root', 'kimi-plugin-dir']);
 
-const pluginSourceSchema = z.enum(['local-path', 'zip-url', 'github']);
+const pluginSourceSchema = z.enum(['local-path', 'local-zip', 'zip-url', 'github']);
 
 const pluginStateSchema = z.enum(['ok', 'error']);
 

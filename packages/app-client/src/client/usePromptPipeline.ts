@@ -15,6 +15,7 @@ import {
   type SessionWorktreeRetryInput,
 } from '@moonshot-ai/app-core/api';
 import {
+  markPlanPending,
   isSessionWorktreeSettingUp,
   markSwarmPending,
   markThinkingPending,
@@ -404,26 +405,25 @@ export function createPromptPipeline(deps: PromptPipelineDeps) {
       skipStatusRefresh: true,
     });
     permissionsStore().materializeDraft(sid, draftPermission);
-    const { swarmMode, towerMode, towerBase } = modeStore().draftModes;
-    if (modeStore().draftModes.planMode) {
+    const { planMode, swarmMode, towerMode, towerBase } = modeStore().draftModes;
+    if (planMode) {
       modeStore().planArmedBySession = { ...modeStore().planArmedBySession, [sid]: true };
       modeStore().savePlanModeToStorage();
     }
-    if (swarmMode) {
-      modeStore().swarmModeBySession = { ...modeStore().swarmModeBySession, [sid]: true };
-      modeStore().saveSwarmModeToStorage();
-      markSwarmPending({ pendingSwarmBySession: modeStore().pendingSwarmBySession }, sid);
-    }
-    if (towerMode) {
-      modeStore().towerModeBySession = { ...modeStore().towerModeBySession, [sid]: true };
-      modeStore().saveTowerModeToStorage();
-      markTowerPending({ pendingTowerBySession: modeStore().pendingTowerBySession }, sid);
-    }
+    modeStore().planModeBySession = { ...modeStore().planModeBySession, [sid]: planMode };
+    if (planMode) markPlanPending({ pendingPlanBySession: modeStore().pendingPlanBySession }, sid);
+    modeStore().swarmModeBySession = { ...modeStore().swarmModeBySession, [sid]: swarmMode };
+    modeStore().saveSwarmModeToStorage();
+    if (swarmMode) markSwarmPending({ pendingSwarmBySession: modeStore().pendingSwarmBySession }, sid);
+    modeStore().towerModeBySession = { ...modeStore().towerModeBySession, [sid]: towerMode };
+    modeStore().saveTowerModeToStorage();
+    if (towerMode) markTowerPending({ pendingTowerBySession: modeStore().pendingTowerBySession }, sid);
     const draftSettings: PersistSessionProfilePatch = {
       thinking: draftThinkingWrite,
       permissionMode: draftPermission,
-      swarmMode: swarmMode || undefined,
-      towerMode: towerMode || undefined,
+      planMode,
+      swarmMode,
+      towerMode,
       towerBase: towerMode ? towerBase : undefined,
     };
     if (Object.values(draftSettings).some((value) => value !== undefined)) {
@@ -578,10 +578,12 @@ export function createPromptPipeline(deps: PromptPipelineDeps) {
     modeStore().planArmedBySession = { ...modeStore().planArmedBySession, [sid]: false };
     modeStore().savePlanModeToStorage();
     if (modeStore().planModeBySession[sid] ?? false) return true;
-    if (!(await persistSessionProfile({ planMode: true, towerMode: false }, sid))) return false;
+    if (!(await persistSessionProfile({
+      planMode: true,
+      swarmMode: modeStore().swarmModeBySession[sid] ?? false,
+      towerMode: modeStore().towerModeBySession[sid] ?? false,
+    }, sid))) return false;
     modeStore().planModeBySession = { ...modeStore().planModeBySession, [sid]: true };
-    modeStore().towerModeBySession = { ...modeStore().towerModeBySession, [sid]: false };
-    modeStore().saveTowerModeToStorage();
     return true;
   }
 
@@ -682,12 +684,15 @@ export function createPromptPipeline(deps: PromptPipelineDeps) {
       if (!(await commitArmedPlanMode(sid))) return withdraw();
 
       if ((modeStore().goalModeBySession[sid] ?? false) && text) {
-        if (!(await persistSessionProfile({ goalObjective: text.trim(), planMode: false, towerMode: false }, sid))) return withdraw();
+        if (!(await persistSessionProfile({
+          goalObjective: text.trim(),
+          planMode: false,
+          swarmMode: modeStore().swarmModeBySession[sid] ?? false,
+          towerMode: false,
+        }, sid))) return withdraw();
         modeStore().planModeBySession = { ...modeStore().planModeBySession, [sid]: false };
-        if (modeStore().towerModeBySession[sid]) {
-          modeStore().towerModeBySession = { ...modeStore().towerModeBySession, [sid]: false };
-          modeStore().saveTowerModeToStorage();
-        }
+        modeStore().towerModeBySession = { ...modeStore().towerModeBySession, [sid]: false };
+        modeStore().saveTowerModeToStorage();
         modeStore().goalModeBySession = { ...modeStore().goalModeBySession, [sid]: false };
         modeStore().saveGoalModeToStorage();
       }

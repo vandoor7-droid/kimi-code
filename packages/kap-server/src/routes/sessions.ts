@@ -15,7 +15,6 @@ import {
   ISessionContext,
   ISessionIndex,
   ISessionMetadata,
-  ISessionPromptPredictionService,
   type SessionMeta,
   ISessionTitleService,
   IEventService,
@@ -68,8 +67,6 @@ import { findOnHosts, hostGet, HostSourceError, type HostSources } from '../serv
 import { workspaceRootOf } from '../services/workspaceVisibility';
 import {
   archiveSessionResponseSchema,
-  cancelPromptPredictionRequestSchema,
-  cancelPromptPredictionResponseSchema,
   cancelSessionRequestSchema,
   compactSessionRequestSchema,
   compactSessionResponseSchema,
@@ -78,8 +75,6 @@ import {
   deleteSessionResponseSchema,
   forkSessionRequestSchema,
   MAX_SESSION_WAIT_TIMEOUT_MS,
-  predictPromptRequestSchema,
-  predictPromptResponseSchema,
   sessionCancelResponseSchema,
   sessionContinueResponseSchema,
   sessionWarningsResponseSchema,
@@ -170,9 +165,6 @@ const sessionActionRequestSchema = z.preprocess(
     timeout_ms: z.number().int().min(0).max(MAX_SESSION_WAIT_TIMEOUT_MS).optional(),
     count: z.number().int().positive().optional(),
     page_size: z.number().int().min(1).max(100).optional(),
-    prediction_id: z.string().min(1).optional(),
-    expected_turn_id: z.number().int().nonnegative().optional(),
-    reason: cancelPromptPredictionRequestSchema.shape.reason,
     remove_worktree: z.boolean().optional(),
     delete_branch: z.boolean().optional(),
   }),
@@ -527,8 +519,6 @@ export function registerSessionsRoutes(
           sessionCancelResponseSchema,
           sessionContinueResponseSchema,
           startBtwSessionResponseSchema,
-          predictPromptResponseSchema,
-          cancelPromptPredictionResponseSchema,
           archiveSessionResponseSchema,
           deleteSessionResponseSchema,
           takeoverSessionResponseSchema,
@@ -658,14 +648,6 @@ const sessionActions: ActionTable<SessionAction, SessionActionExtra> = {
   wait: { body: waitSessionRequestSchema, handle: waitSessionAction },
   continue: { handle: continueSessionAction },
   btw: { handle: btwSessionAction },
-  'predict-prompt': {
-    body: predictPromptRequestSchema,
-    handle: predictPromptAction,
-  },
-  'cancel-prompt-prediction': {
-    body: cancelPromptPredictionRequestSchema,
-    handle: cancelPromptPredictionAction,
-  },
   restore: { handle: restoreSessionAction },
   archive: { handle: archiveSessionAction },
   delete: { body: deleteSessionRequestSchema, handle: deleteSessionAction },
@@ -1110,50 +1092,6 @@ async function btwSessionAction(ctx: SessionActionCtx): Promise<void> {
   await core.accessor.get(IAuthSummaryService).ensureReady(sessionModel || undefined);
   const agentId = await session.accessor.get(ISessionBtwService).start();
   reply.send(okEnvelope({ agent_id: agentId }, req.id));
-}
-
-function loadedPromptPredictionService(core: Scope, id: string): ISessionPromptPredictionService | undefined {
-  const session = getLiveSessionById(core.accessor, id);
-  return session?.accessor.get(ISessionPromptPredictionService);
-}
-
-async function predictPromptAction(
-  ctx: SessionActionCtx<z.infer<typeof predictPromptRequestSchema>>,
-): Promise<void> {
-  const { core, req, reply, id, body } = ctx;
-  const service = loadedPromptPredictionService(core, id);
-  if (service === undefined) {
-    reply.send(okEnvelope(predictPromptResponseSchema.parse({ prediction: null }), req.id));
-    return;
-  }
-  const disconnected = (): boolean => req.raw?.aborted === true || reply.raw?.destroyed === true;
-  const onAborted = (): void => {
-    service.cancel(body.prediction_id, 'disconnect');
-  };
-  req.raw?.once('aborted', onAborted);
-  reply.raw?.once('close', onAborted);
-  try {
-    if (disconnected()) return;
-    const prediction = await service.predict({
-      predictionId: body.prediction_id,
-      expectedTurnId: body.expected_turn_id,
-    });
-    if (!disconnected()) {
-      reply.send(okEnvelope(predictPromptResponseSchema.parse({ prediction }), req.id));
-    }
-  } finally {
-    req.raw?.off('aborted', onAborted);
-    reply.raw?.off('close', onAborted);
-  }
-}
-
-async function cancelPromptPredictionAction(
-  ctx: SessionActionCtx<z.infer<typeof cancelPromptPredictionRequestSchema>>,
-): Promise<void> {
-  const { core, req, reply, id, body } = ctx;
-  const service = loadedPromptPredictionService(core, id);
-  const cancelled = service?.cancel(body.prediction_id, body.reason) ?? false;
-  reply.send(okEnvelope(cancelPromptPredictionResponseSchema.parse({ cancelled }), req.id));
 }
 
 async function restoreSessionAction(ctx: SessionActionCtx): Promise<void> {

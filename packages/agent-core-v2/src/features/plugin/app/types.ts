@@ -84,6 +84,39 @@ export interface PluginCapabilities {
   readonly mcpServers: readonly PluginMcpServerInfo[];
 }
 
+export type PluginInstallProgressStage = 'resolving' | 'downloading' | 'verifying' | 'extracting' | 'activating';
+
+export interface PluginInstallProgress {
+  readonly stage: PluginInstallProgressStage;
+  readonly message: string;
+}
+
+/** Read-only result of inspecting an install source before any plugin files or enablement are written. */
+export interface PluginSourceInspection {
+  readonly id: string;
+  readonly displayName: string;
+  readonly version?: string;
+  readonly description?: string;
+  readonly authorName?: string;
+  readonly homepage?: string;
+  readonly license?: string;
+  readonly source: PluginSource;
+  /** Sanitized source identity: local kind, remote hostname, or GitHub owner/repo. Never includes URL credentials or query strings. */
+  readonly sourceLabel: string;
+  /** Resolved GitHub ref kind/value when applicable. */
+  readonly sourceRef?: string;
+  readonly digest: string;
+  readonly alreadyInstalled: boolean;
+  readonly agentCount: number;
+  readonly commandCount: number;
+  readonly hookCount: number;
+  readonly systemPromptBytes: number;
+  readonly skillInstructionsBytes: number;
+  readonly skills: readonly PluginSkillInfo[];
+  readonly mcpServers: readonly PluginMcpServerInfo[];
+  readonly diagnostics: readonly PluginDiagnostic[];
+}
+
 export interface PluginMcpServerInfo {
   readonly name: string;
   readonly displayName?: string;
@@ -122,7 +155,7 @@ export interface PluginCommandEntry {
 }
 
 export type PluginManifestKind = 'kimi-plugin-root' | 'kimi-plugin-dir';
-export type PluginSource = 'local-path' | 'zip-url' | 'github';
+export type PluginSource = 'local-path' | 'local-zip' | 'zip-url' | 'github';
 export type PluginOrigin = 'marketplace' | 'custom' | 'unknown';
 export type PluginState = 'ok' | 'error';
 

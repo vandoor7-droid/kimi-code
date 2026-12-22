@@ -8,7 +8,6 @@ import { DateChangeFeature } from '#/features/dateChange/dateChangeFeature';
 import { DebugFeature } from '#/features/debug/debugFeature';
 import { DebugEventsFeature } from '#/features/debugEvents/debugEventsFeature';
 import { ExternalHooksFeature } from '#/features/externalHooks/externalHooksFeature';
-import { FeedbackFeature } from '#/features/feedback/feedbackFeature';
 import { FileHistoryFeature } from '#/features/fileHistory/fileHistoryFeature';
 import { GoalFeature } from '#/features/goal/goalFeature';
 import { InteractionFeature } from '#/features/interaction/interactionFeature';
@@ -17,7 +16,6 @@ import { McpFeature } from '#/features/mcp/mcpFeature';
 import { NotifyFeature } from '#/features/notify/notifyFeature';
 import { PlanFeature } from '#/features/plan/planFeature';
 import { PluginFeature } from '#/features/plugin/pluginFeature';
-import { PromptPredictionFeature } from '#/features/promptPrediction/promptPredictionFeature';
 import { ProviderCatalogFeature } from '#/features/providerCatalog/providerCatalogFeature';
 import { ReminderFeature } from '#/features/reminder/reminderFeature';
 import { SessionExportFeature } from '#/features/sessionExport/sessionExportFeature';
@@ -42,7 +40,6 @@ export const defaultFeatures: readonly ServiceClassRecipe[] = [
   DebugFeature,
   SkillFeature,
   BtwFeature,
-  PromptPredictionFeature,
   DateChangeFeature,
   PlanFeature,
   PluginFeature,
@@ -60,7 +57,6 @@ export const defaultFeatures: readonly ServiceClassRecipe[] = [
   InteractionFeature,
   WorktreeFeature,
   AuthFeature,
-  FeedbackFeature,
   WebFeature,
   ReminderFeature,
   TokenCountingFeature,

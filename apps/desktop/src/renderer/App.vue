@@ -29,15 +29,10 @@ import { SelectionActionBubble } from '@moonshot-ai/app-components';
 import { MediaLightbox } from '@moonshot-ai/app-components';
 import { FileContextMenuHost } from '@moonshot-ai/app-components';
 import { ModelSwitchConfirmDialog } from '@moonshot-ai/app-components';
-import LoginDialog from './components/dialogs/LoginDialog.vue';
-import GlobalFeedbackDialog from './components/feedback/GlobalFeedbackDialog.vue';
 import { DesktopFeedbackKey, useDesktopFeedback, type GlobalFeedbackTarget } from './composables/useDesktopFeedback';
 import ScreenshotGuidanceDialog from './components/dialogs/ScreenshotGuidanceDialog.vue';
-import ForcedUpgradeDialog from './components/ForcedUpgradeDialog.vue';
-import BusinessMembershipRevokedDialog from './components/BusinessMembershipRevokedDialog.vue';
 import { ErrorBoundary } from '@moonshot-ai/app-components';
 import SettingsDialog from './components/settings/SettingsDialog.vue';
-import UpdateDialog from './components/UpdateDialog.vue';
 import PrPreviewModal from './components/PrPreviewModal.vue';
 import { usePrPreview } from './composables/usePrPreview';
 import { AddWorkspaceDialog, WorkspaceEditDialog } from '@moonshot-ai/app-components';
@@ -46,7 +41,6 @@ import BrowserOverlayConfirmHost from './components/browser-overlay/BrowserOverl
 import BrowserOverlayHostConfirm from './components/browser-overlay/BrowserOverlayHostConfirm.vue';
 import MobileAppShell from './components/mobile/MobileAppShell.vue';
 import MobileSettingsSheet from './components/mobile/MobileSettingsSheet.vue';
-import OnboardingWizard from './components/onboarding/OnboardingWizard.vue';
 import { GlobalLoading } from '@moonshot-ai/app-components';
 import { getDeviceApi, useKimiWebClient, promptAttachmentToTurnAttachment, turnFileContentFetcher } from '@moonshot-ai/app-client/client';
 import { approvalsStore, sessionViewsStore, workspacesStore, modelsStore, notificationsStore, authStore, sessionsStore, warningsStore, filesStore, permissionsStore, enableSessionRating, modelSwitchConfirmStore, effortSwitchStore, hostsStore, uiPreferencesStore } from '@moonshot-ai/app-client/stores';
@@ -372,7 +366,7 @@ function toggleSessionUnread(id: string): void {
   });
 });
 
-usePageTitle({ title: desktopBridge ? 'Kimi Code' : client.documentBaseTitle });
+usePageTitle({ title: desktopBridge ? 'Kimi Code Solo' : client.documentBaseTitle });
 
 let appHeightRaf = 0;
 const writeAppViewportVars = createAppViewportVarsWriter(document.documentElement.style);
@@ -1609,7 +1603,8 @@ function feedbackSessionHost(sessionId: string): string | undefined {
 
 function supportsSessionFeedback(sessionId: string | null | undefined): boolean {
   if (!sessionId) return false;
-  return hostsStore().supportsFeedback(feedbackSessionHost(sessionId));
+  // Solo removes feedback and telemetry submission surfaces.
+  return false;
 }
 
 const supportsReplyFeedback = computed(() => supportsSessionFeedback(activeSessionId.value));
@@ -2027,8 +2022,8 @@ async function actOnGateVerdict(verdict: ChatGateVerdict, restore?: () => void, 
   const confirmed = await confirm({ ...copy, variant: 'primary' });
   restore?.();
   if (!confirmed) return;
-  if (verdict === 'login') openLogin();
-  else if (verdict === 'upgrade') openUpgrade();
+  // Solo: no Kimi account login/subscription. Send account/upgrade gates to local BYOK settings.
+  if (verdict === 'login' || verdict === 'upgrade') openProviderSettings();
   else if (verdict === 'pick-model') void openModelPicker(targetSid);
   else openProviderSettings();
 }
@@ -3055,43 +3050,8 @@ function openPr(url: string): void {
       @logout="confirmLogout"
     />
     </div>
-    <UpdateDialog v-if="updateTracker.dialogOpen.value" />
     <PrPreviewModal v-if="prPreview.available.value || prPreview.modalOpen.value" v-model:open="prPreview.modalOpen.value" />
-    <!-- First-run onboarding wizard (language → appearance → notifications →
-         Kimi login). Held back until the first load settled so it can't cover
-         the connecting splash. Outside `.app` like LoginDialog — `.app` goes
-         inert while the wizard is up, and the wizard must stay focusable. -->
-    <OnboardingWizard
-      v-if="initialized && showOnboarding"
-      :signed-in="signedIn"
-      :on-start-o-auth-login="handleStartOAuthLogin"
-      :on-poll-o-auth-login="handlePollOAuthLogin"
-      :on-cancel-o-auth-login="handleCancelOAuthLogin"
-      :on-get-o-auth-region="handleGetOAuthRegion"
-      @complete="completeOnboarding"
-      @login-success="handleWizardLoginSuccess"
-      @add-provider="handleWizardAddProvider"
-    />
-    <!-- Login Dialog overlay. It is outside `.app` so `/login` can open it too. -->
     <ScreenshotGuidanceDialog />
-    <GlobalFeedbackDialog
-      :key="desktopFeedback.accountEpoch.value"
-      :target="globalFeedbackTarget"
-      :supports-session-upload="supportsSessionUpload"
-      @close="globalFeedbackTarget = null"
-    />
-    <LoginDialog
-      v-if="showLogin || hostLoginId !== null"
-      :key="hostLoginId ?? 'local'"
-      :title="hostLoginTitle"
-      :remote-host="hostLoginId !== null"
-      :on-start-o-auth-login="hostLoginId !== null ? (region) => hostsStore().startLogin(region) : handleStartOAuthLogin"
-      :on-poll-o-auth-login="hostLoginId !== null ? () => hostsStore().pollLogin() : handlePollOAuthLogin"
-      :on-cancel-o-auth-login="hostLoginId !== null ? () => hostsStore().cancelLogin() : handleCancelOAuthLogin"
-      :on-get-o-auth-region="hostLoginId !== null ? () => hostsStore().loginRegion() : handleGetOAuthRegion"
-      @success="hostLoginId !== null ? finishHostLogin(hostLoginId) : handleLoginSuccess()"
-      @close="hostLoginId !== null ? hostsStore().closeLogin() : (showLogin = false)"
-    />
     <!-- Floating preview for tool-card media (image/video). The component
          teleports its own overlays, so mounting inside `.app` is safe. -->
     <MediaLightbox
@@ -3108,8 +3068,6 @@ function openPr(url: string): void {
       "
     />
     <FileContextMenuHost />
-    <ForcedUpgradeDialog @update:visible="forcedUpgradeVisible = $event" />
-    <BusinessMembershipRevokedDialog @relogin="openLogin()" />
   </div>
 </template>
 

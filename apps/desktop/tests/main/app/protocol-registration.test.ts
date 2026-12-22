@@ -67,8 +67,8 @@ describe.skipIf(!enabled)('Windows installer protocol lifecycle', () => {
 
 describe('installer channel isolation', () => {
   it.each([
-    ['stable', 'false', 'false', 'build/installer-stable.nsh', ['kimi-code']],
-    ['canary', 'true', 'false', 'build/installer-canary.nsh', ['kimi-code-canary']],
+    ['stable', 'false', 'false', 'build/installer-stable.nsh', ['kimi-code-solo']],
+    ['canary', 'true', 'false', 'build/installer-canary.nsh', ['kimi-code-solo-canary']],
     ['preview', 'false', 'true', 'build/installer.nsh', []],
   ] as const)('assigns isolated protocol hooks and schemes for %s', (_channel, canary, preview, expectedInclude, expectedSchemes) => {
     const output = execFileSync(process.execPath, ['-e',
@@ -85,8 +85,8 @@ describe('installer channel isolation', () => {
 
   it('defines an isolated Windows registry key for Canary without touching stable', () => {
     const canaryInclude = readFileSync(join(desktopRoot, 'build/installer-canary.nsh'), 'utf8');
-    expect(canaryInclude).toContain('Software\\Classes\\kimi-code-canary');
-    expect(canaryInclude).not.toContain('Software\\Classes\\kimi-code"');
+    expect(canaryInclude).toContain('Software\\Classes\\kimi-code-solo-canary');
+    expect(canaryInclude).not.toContain('Software\\Classes\\kimi-code-solo"');
   });
 
   it('lets uninstall continue when lid-close power settings cannot be restored automatically', () => {

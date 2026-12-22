@@ -8,7 +8,6 @@ import { shortcutTooltip } from '../../composables/useShortcuts';
 import { focusLeavesMenu, StandaloneAltTracker } from '../../lib/menuAccess';
 import BrandLogo from '../onboarding/BrandLogo.vue';
 import DebugMenu from '../DebugMenu.vue';
-import UpdateIndicator from '../UpdateIndicator.vue';
 import HistoryNavButtons from './HistoryNavButtons.vue';
 
 type MenuId = 'file' | 'edit' | 'view' | 'help';
@@ -159,11 +158,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header class="custom-titlebar" :class="{ 'is-fullscreen': fullscreen }" aria-label="Kimi Code">
+  <header class="custom-titlebar" :class="{ 'is-fullscreen': fullscreen }" aria-label="Kimi Code Solo">
     <div class="custom-titlebar-safe">
       <div class="custom-titlebar-brand">
         <BrandLogo :size="24" variant="theme" :canary="canary.isCanaryBuild.value" />
-        <span>Kimi Code</span>
+        <span>Kimi Code Solo</span>
       </div>
       <IconButton
         class="custom-sidebar-toggle"
@@ -194,7 +193,6 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <DebugMenu class="custom-update" />
-      <UpdateIndicator class="custom-update" />
     </div>
   </header>
 </template>

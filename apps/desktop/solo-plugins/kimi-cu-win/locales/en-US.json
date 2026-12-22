@@ -1,0 +1,19 @@
+{
+  "displayName": "Kimi Computer Use for Windows",
+  "shortDescription": "Windows automation",
+  "longDescription": "Observe and operate Windows apps with persistent JavaScript cells, screenshots, accessibility and real mouse/keyboard input. Requires Windows 10 1903+ x64, an unlocked desktop, KimiCU runtime 0.3.0+ and Node.js 24.15.0+ on the host PATH. The plugin includes NodeRepl and @kimi/cu, but not Node.js or the native runtime. Install the runtime from https://cdn.kimi.com/kimi-computer-use-windows/latest/setup_windows.cmd first. Input may activate windows and take over the pointer.",
+  "developerName": "Moonshot AI",
+  "tryPrompts": ["Open Notepad and type a short test note"],
+  "mcpOverrides": {
+    "win": {
+      "displayName": "KimiCU JavaScript",
+      "description": "Operate Windows apps through persistent JavaScript cells"
+    }
+  },
+  "skillOverrides": {
+    "kimi-cu": {
+      "displayName": "Windows computer use",
+      "description": "Observe and operate the desktop through NodeRepl and @kimi/cu"
+    }
+  }
+}

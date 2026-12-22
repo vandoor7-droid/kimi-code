@@ -29,9 +29,6 @@ interface Harness {
     readonly handleEditorChange: ReturnType<typeof vi.fn<(text: string) => void>>;
     readonly notifyDisplaced: ReturnType<typeof vi.fn<() => void>>;
   };
-  readonly prediction: {
-    readonly handlePreInput: ReturnType<typeof vi.fn<(data: string) => boolean>>;
-  };
 }
 
 function createHarness(
@@ -57,11 +54,6 @@ function createHarness(
     handleEditorChange: vi.fn<(text: string) => void>(() => {}),
     notifyDisplaced: vi.fn<() => void>(() => {}),
   };
-  const prediction = {
-    handlePreInput: vi.fn<(data: string) => boolean>(() => false),
-    handleSubmit: vi.fn<(text: string) => void>(() => {}),
-    handleEditorChange: vi.fn<(text: string) => void>(() => {}),
-  };
   const session = { cancel: vi.fn(async () => {}), cancelCompaction };
 
   const host = {
@@ -83,7 +75,6 @@ function createHarness(
     session,
     btwPanelController: { cancelRunning: btwCancelRunning, closeOrCancel: btwCloseOrCancel },
     surveyController: survey,
-    promptPredictionController: prediction,
     openUndoSelector,
     cancelRunningShellCommand,
     updateEditorBorderHighlight: vi.fn(),
@@ -113,7 +104,6 @@ function createHarness(
     footerHint,
     requestExit,
     survey,
-    prediction,
   };
 }
 
@@ -820,17 +810,14 @@ describe('EditorKeyboardController survey wiring', () => {
   });
 
   it('routes raw keys to the survey pre-input hook first', () => {
-    const { editor, survey, prediction } = createHarness();
+    const { editor, survey } = createHarness();
     const onPreInput = editor['onPreInput'] as unknown as (data: string) => boolean;
 
     survey.handlePreInput.mockReturnValueOnce(true);
     expect(onPreInput('\u001B[D')).toBe(true);
     expect(survey.handlePreInput).toHaveBeenCalledWith('\u001B[D');
-    expect(prediction.handlePreInput).not.toHaveBeenCalled();
-
     survey.handlePreInput.mockReturnValueOnce(false);
     expect(onPreInput('x')).toBe(false);
-    expect(prediction.handlePreInput).toHaveBeenCalledWith('x');
   });
 
   it('forwards editor text changes to the survey', () => {

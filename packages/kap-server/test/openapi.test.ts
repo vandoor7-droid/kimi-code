@@ -96,13 +96,6 @@ describe('server-v2 OpenAPI', () => {
     expect(put['operationId']).toBe('putPrompt');
   });
 
-  it('keeps the experimental session actions out of the document', async () => {
-    const paths = asRecord((await fetchOpenApi())['paths']);
-
-    expect(paths['/api/v1/sessions/{session_id}:predict-prompt']).toBeUndefined();
-    expect(paths['/api/v1/sessions/{session_id}:cancel-prompt-prediction']).toBeUndefined();
-  });
-
   it('documents the request body each session action accepts', async () => {
     const doc = await fetchOpenApi();
     const requestBody = (action: string) =>

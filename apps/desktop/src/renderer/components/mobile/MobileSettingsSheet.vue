@@ -115,7 +115,8 @@ const emit = defineEmits<{
 }>();
 
 const accountLevel = computed(() => props.managedUserInfo?.userLevelName?.trim() ?? '');
-const signedIn = computed(() => props.managedProviderStatus === 'authenticated');
+// Solo has no Kimi account, plan, workspace switching, or official usage quota UI.
+const signedIn = computed(() => false);
 const rcMode = isRcLocation(window.location);
 
 const sheetTitle = computed(() => {
@@ -286,49 +287,6 @@ function onLogout(): void {
           >
             <Icon name="close" size="md" />
           </button>
-        </div>
-
-        <div class="pref-card pref-acct">
-          <div v-if="signedIn" class="pref-row pref-acct-row pref-static">
-            <Avatar
-              :src="managedUserInfo?.avatar"
-              size="lg"
-              shape="circle"
-              aria-hidden="true"
-            />
-            <span class="pref-row-main">
-              <span class="pref-row-title">{{ managedUserInfo?.nickname || t('sidebar.defaultUserName') }}</span>
-              <span v-if="managedUserInfo?.email" class="pref-row-sub">{{ managedUserInfo.email }}</span>
-            </span>
-          </div>
-          <button v-else type="button" class="pref-row pref-acct-row" @click="onLogin()">
-            <Avatar size="lg" shape="circle" aria-hidden="true" />
-            <span class="pref-row-main">
-              <span class="pref-row-title">{{ t('sidebar.signIn') }}</span>
-            </span>
-          </button>
-
-          <div v-if="signedIn" class="pref-inset-sep" />
-          <div v-if="signedIn" class="pref-line">
-            <span class="pref-line-label">{{ t('mobile.planLabel') }}</span>
-            <span class="pref-line-val">{{ accountLevel || '—' }}</span>
-          </div>
-
-          <template v-if="signedIn">
-            <div class="pref-inset-sep" />
-            <button type="button" class="pref-row pref-line-btn" @click="view = 'usage'">
-              <span class="pref-row-main row-inline">{{ t('mobile.usageLabel') }}</span>
-              <span v-if="homeUsagePct" class="pref-line-val">{{ homeUsagePct }}</span>
-              <Icon class="pref-chev" name="chevron-right" size="sm" aria-hidden="true" />
-            </button>
-          </template>
-          <template v-if="client.hasBusinessWorkspace.value">
-            <div class="pref-inset-sep" />
-            <button type="button" class="pref-row pref-line-btn pref-workspace-entry" @click="view = 'account'">
-              <span class="pref-row-main row-inline">{{ t('account.workspaceSection') }}</span>
-              <Icon class="pref-chev" name="chevron-right" size="sm" aria-hidden="true" />
-            </button>
-          </template>
         </div>
 
         <div class="pref-card pref-prefs">

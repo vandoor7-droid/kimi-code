@@ -41,6 +41,8 @@ import type {
   AppMcpAuthStatus,
   AppMcpServerLocator,
   AppPluginCapabilities,
+  AppPluginInstallOperation,
+  AppPluginSourceInspection,
   AppPluginMarketplaceEntry,
   AppPluginSummary,
   AppSession,
@@ -85,7 +87,6 @@ import type {
   OAuthRegion,
   PromptSubmission,
   PromptSubmitResult,
-  PromptPredictionCancelReason,
   QuestionResponse,
   ReadRequestOptions,
   RemoteControlStatus,
@@ -164,7 +165,9 @@ import {
   toAppMcpAuthStatus,
   toAppModel,
   toAppPluginCapabilities,
+  toAppPluginInstallOperation,
   toAppPluginMarketplaceEntry,
+  toAppPluginSourceInspection,
   toAppPluginSummary,
   toAppProvider,
   toAppQueuedInput,
@@ -242,7 +245,9 @@ import type {
   WireWorkspaceSwitchResult,
   WirePage,
   WirePluginCapabilities,
+  WirePluginInstallOperation,
   WirePluginMarketplaceEntry,
+  WirePluginSourceInspection,
   WirePluginSummary,
   WirePromptSubmitResult,
   WirePromptSteerResult,
@@ -1089,25 +1094,6 @@ export class DaemonKimiWebApi implements KimiWebApi {
     return { closed: true };
   }
 
-  async predictNextPrompt(
-    sessionId: string,
-    input: { predictionId: string; expectedTurnId: number },
-  ): Promise<string | null> {
-    const data = await this.http.post<{ prediction: string | null }>(
-      `/sessions/${encodeURIComponent(sessionId)}:predict-prompt`,
-      { prediction_id: input.predictionId, expected_turn_id: input.expectedTurnId },
-    );
-    return data.prediction;
-  }
-
-  async cancelPromptPrediction(sessionId: string, predictionId: string, reason?: PromptPredictionCancelReason): Promise<boolean> {
-    const data = await this.http.post<{ cancelled: boolean }>(
-      `/sessions/${encodeURIComponent(sessionId)}:cancel-prompt-prediction`,
-      { prediction_id: predictionId, reason },
-    );
-    return data.cancelled;
-  }
-
   respondApproval(
     sessionId: string,
     approvalId: string,
@@ -1246,31 +1232,59 @@ export class DaemonKimiWebApi implements KimiWebApi {
     marketplaceId: string;
     expectedVersion?: string;
     expectedSha256?: string;
+    marketplaceSource?: string;
     locale?: string;
   }): Promise<AppPluginCapabilities> {
     const body: Record<string, unknown> = { marketplace_id: input.marketplaceId };
     if (input.expectedVersion !== undefined) body['expected_version'] = input.expectedVersion;
     if (input.expectedSha256 !== undefined) body['expected_sha256'] = input.expectedSha256;
+    if (input.marketplaceSource !== undefined) body['marketplace_source'] = input.marketplaceSource;
     if (input.locale !== undefined) body['locale'] = input.locale;
     const data = await this.http.post<WirePluginCapabilities>('/plugins/preview', body, { timeoutMs: 180_000 });
     return toAppPluginCapabilities(data);
   }
 
-  async listPluginMarketplace(): Promise<AppPluginMarketplaceEntry[]> {
+  async startPluginInstallOperation(input: { requestId: string; source: string; expectedDigest?: string }): Promise<AppPluginInstallOperation> {
+    const body: Record<string, unknown> = { request_id: input.requestId, source: input.source };
+    if (input.expectedDigest !== undefined) body['expected_digest'] = input.expectedDigest;
+    return toAppPluginInstallOperation(await this.http.post<WirePluginInstallOperation>('/plugins/install-operations', body));
+  }
+
+  async getPluginInstallOperation(requestId: string): Promise<AppPluginInstallOperation> {
+    return toAppPluginInstallOperation(await this.http.get<WirePluginInstallOperation>(`/plugins/install-operations/${encodeURIComponent(requestId)}`));
+  }
+
+  async cancelPluginInstallOperation(requestId: string): Promise<{ cancelled: boolean; operation: AppPluginInstallOperation }> {
+    const data = await this.http.post<{ cancelled: boolean; operation: WirePluginInstallOperation }>(`/plugins/install-operations/${encodeURIComponent(requestId)}/cancel`, {});
+    return { cancelled: data.cancelled, operation: toAppPluginInstallOperation(data.operation) };
+  }
+
+  async inspectPluginSource(source: string, locale?: string): Promise<AppPluginSourceInspection> {
+    const body: Record<string, unknown> = { source };
+    if (locale !== undefined) body['locale'] = locale;
+    const data = await this.http.post<WirePluginSourceInspection>('/plugins/inspect', body, { timeoutMs: 180_000 });
+    return toAppPluginSourceInspection(data);
+  }
+
+  async listPluginMarketplace(source?: string): Promise<AppPluginMarketplaceEntry[]> {
     const data = await this.http.get<{ entries: WirePluginMarketplaceEntry[] }>(
       '/plugins/marketplace',
+      source === undefined ? undefined : { source },
     );
     return (data.entries ?? []).map(toAppPluginMarketplaceEntry);
   }
 
-  async installPlugin(input: string | { marketplaceId: string; expectedVersion?: string; expectedSha256?: string }): Promise<AppPluginSummary> {
+  async installPlugin(input: string | { source: string; expectedDigest?: string } | { marketplaceId: string; expectedVersion?: string; expectedSha256?: string; marketplaceSource?: string }): Promise<AppPluginSummary> {
     const body: Record<string, unknown> =
       typeof input === 'string'
         ? { source: input }
-        : {
+        : 'source' in input
+          ? { source: input.source, ...(input.expectedDigest === undefined ? {} : { expected_digest: input.expectedDigest }) }
+          : {
             marketplace_id: input.marketplaceId,
             ...(input.expectedVersion === undefined ? {} : { expected_version: input.expectedVersion }),
             ...(input.expectedSha256 === undefined ? {} : { expected_sha256: input.expectedSha256 }),
+            ...(input.marketplaceSource === undefined ? {} : { marketplace_source: input.marketplaceSource }),
           };
     const data = await this.http.post<WirePluginSummary>(
       '/plugins',
@@ -1292,6 +1306,21 @@ export class DaemonKimiWebApi implements KimiWebApi {
       `/plugins/${encodeURIComponent(pluginId)}:remove`,
       {},
     );
+  }
+
+  async setPluginMcpServerEnabled(
+    pluginId: string,
+    serverName: string,
+    enabled: boolean,
+  ): Promise<{ ok: true }> {
+    return this.http.post<{ ok: true }>(
+      `/plugins/${encodeURIComponent(pluginId)}/mcp-servers/${encodeURIComponent(serverName)}`,
+      { enabled },
+    );
+  }
+
+  async clearPluginTrash(): Promise<{ removed: number }> {
+    return this.http.post<{ removed: number }>('/plugins/trash/clear', {});
   }
 
   async getMcpAuthStatuses(options?: { cwd?: string }): Promise<AppMcpAuthStatus[]> {

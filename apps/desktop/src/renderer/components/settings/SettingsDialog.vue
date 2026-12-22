@@ -108,20 +108,6 @@ const contextInspectorLocked = computed(
     contextInspectorLockedByEnv.value || betaMasterLockedByEnv.value || labProfilePending.value,
 );
 
-const promptPredictionFeature = computed(() => findExperimentalFeature('prompt_prediction'));
-const promptPredictionEnabled = computed(
-  () =>
-    promptPredictionFeature.value?.enabled ??
-    (betaMasterEnabled.value || configStore().experimentalFlags['prompt_prediction'] === true),
-);
-const promptPredictionLockedByEnv = computed(
-  () => promptPredictionFeature.value?.source === 'env',
-);
-const promptPredictionLocked = computed(
-  () =>
-    promptPredictionLockedByEnv.value || betaMasterLockedByEnv.value || labProfilePending.value,
-);
-
 const notifyUserFeature = computed(() => findExperimentalFeature('notify_user'));
 const notifyUserEnabled = computed(
   () => notifyUserFeature.value?.enabled ?? configStore().experimentalFlags['notify_user'] === true,
@@ -198,12 +184,6 @@ async function onContextInspectorChange(on: boolean): Promise<void> {
   }
 }
 
-async function onPromptPredictionChange(on: boolean): Promise<void> {
-  if (await configStore().setPromptPredictionEnabled(on)) {
-    track('settings_changed', { key: 'prompt-prediction', value: on ? 'on' : 'off', source_panel: 'settings' });
-  }
-}
-
 async function onNotifyUserChange(on: boolean): Promise<void> {
   if (await configStore().setNotifyUserEnabled(on)) {
     track('settings_changed', { key: 'notify-user', value: on ? 'on' : 'off', source_panel: 'settings' });
@@ -243,15 +223,6 @@ async function onTowerChange(on: boolean): Promise<void> {
 async function onAutoReviewChange(on: boolean): Promise<void> {
   if (await configStore().setExperimentalFlag('auto_review', on)) {
     track('settings_changed', { key: 'auto-review', value: on ? 'on' : 'off', source_panel: 'settings' });
-    if (on && showAutoReviewFallbackNotice.value) {
-      void confirm({
-        title: t('settings.lab.autoReviewFallbackNoticeTitle'),
-        message: t('settings.lab.autoReviewFallbackNoticeMessage'),
-        confirmLabel: t('settings.lab.autoReviewFallbackNoticeConfirm'),
-        variant: 'primary',
-        hideCancel: true,
-      });
-    }
   }
 }
 
@@ -387,7 +358,11 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const signedIn = computed(() => props.managedProviderStatus === 'authenticated');
+const SOLO_HIDE_OFFICIAL_ACCOUNT_UI = true as const;
+
+const signedIn = computed(() =>
+  SOLO_HIDE_OFFICIAL_ACCOUNT_UI ? false : props.managedProviderStatus === 'authenticated',
+);
 const rcMode = isRcLocation(window.location);
 
 const accountName = computed(() => {
@@ -401,8 +376,12 @@ const accountSubtitle = computed(() =>
   signedIn.value ? t('settings.signedIn') : t('settings.signedOutHint'),
 );
 
+const initialTab =
+  SOLO_HIDE_OFFICIAL_ACCOUNT_UI && (props.initialTab === 'account' || props.initialTab === 'remoteControl')
+    ? 'general'
+    : props.initialTab;
 const activeTab = ref<SettingsTab>(
-  props.initialTab ?? (props.highlightKey === 'running-send-mode' ? 'agent' : 'general'),
+  initialTab ?? (props.highlightKey === 'running-send-mode' ? 'agent' : 'general'),
 );
 const runningSendRowRef = ref<HTMLElement | null>(null);
 const highlightedSetting = ref<SettingsHighlightKey | null>(null);
@@ -470,7 +449,11 @@ const remoteControl = useRemoteControl();
 onMounted(() => {
   void probePluginSupport();
 });
-const visibleTabs = computed(() => visibleSettingsTabs(desktopBridge, pluginsState.unsupported));
+const visibleTabs = computed(() =>
+  visibleSettingsTabs(desktopBridge, pluginsState.unsupported).filter(
+    (tab) => !SOLO_HIDE_OFFICIAL_ACCOUNT_UI || (tab.id !== 'account' && tab.id !== 'remoteControl'),
+  ),
+);
 watch(
   () => pluginsState.unsupported,
   (unsupported) => {
@@ -672,13 +655,6 @@ const modelInfoById = computed(() =>
 );
 
 const effectiveConfig = computed(() => configStore().config ?? props.config ?? null);
-const hasConfiguredAutoReview = computed(() => {
-  const model = effectiveConfig.value?.autoReview?.model;
-  return typeof model === 'string' && model.trim().length > 0;
-});
-const showAutoReviewFallbackNotice = computed(
-  () => !signedIn.value && !hasConfiguredAutoReview.value,
-);
 
 function updateSecondaryModel(patch: SecondaryModelConfigPatch | null): void {
   emit('updateConfig', { secondaryModel: patch });
@@ -731,7 +707,9 @@ watch(activeTab, () => {
 
 const client = useKimiWebClient();
 
-const showPlanUpgrade = computed(() => signedIn.value && client.managedMembership.value === 'free');
+const showPlanUpgrade = computed(
+  () => !SOLO_HIDE_OFFICIAL_ACCOUNT_UI && signedIn.value && client.managedMembership.value === 'free',
+);
 
 const archivedItems = ref<AppSession[]>([]);
 const archivedLoading = ref(false);
@@ -1056,35 +1034,6 @@ defineExpose({ confirmDiscard });
             </div>
           </section>
 
-          <section v-if="config" class="sec">
-            <h3 class="sec-title">{{ t('settings.privacy') }}</h3>
-            <div class="settings-group">
-            <label class="row">
-              <span class="rlabel">
-                {{ t('settings.telemetry') }}
-                <span class="hint">{{ t('settings.telemetryHint') }}</span>
-              </span>
-              <Switch
-                :model-value="config.telemetry !== false"
-                :disabled="configSaving"
-                :label="t('settings.telemetry')"
-                @update:model-value="toggleTelemetry()"
-              />
-            </label>
-            <label v-if="desktopBridge" class="row">
-              <span class="rlabel">
-                {{ t('settings.sessionRatingPrompts') }}
-                <span class="hint">{{ t('settings.sessionRatingPromptsHint') }}</span>
-              </span>
-              <Switch
-                :model-value="config.disableFeedbackSurvey !== true"
-                :disabled="configSaving"
-                :label="t('settings.sessionRatingPrompts')"
-                @update:model-value="setSessionRatingPrompts"
-              />
-            </label>
-            </div>
-          </section>
           </div>
         </section>
         <section v-if="activeTab === 'hosts'" class="panel">
@@ -1095,13 +1044,6 @@ defineExpose({ confirmDiscard });
           />
         </section>
 
-        <section v-if="activeTab === 'remoteControl'" class="panel">
-          <RemoteControlPanel
-            :controller="remoteControl"
-            :signed-in="signedIn"
-            @login="emit('login')"
-          />
-        </section>
 
         <section v-if="activeTab === 'browser'" class="panel">
           <BrowserSettingsTab
@@ -1110,7 +1052,7 @@ defineExpose({ confirmDiscard });
           />
         </section>
 
-        <section v-show="activeTab === 'account'" class="panel">
+        <section v-if="!SOLO_HIDE_OFFICIAL_ACCOUNT_UI && activeTab === 'account'" class="panel">
           <section class="sec">
             <h3 class="sec-title">{{ t('settings.account') }}</h3>
             <div class="settings-group">
@@ -1291,27 +1233,6 @@ defineExpose({ confirmDiscard });
                 </IconButton>
               </span>
             </div>
-            <div v-if="updateTracker.canCheck" class="row">
-              <span class="rlabel">
-                {{ t('settings.checkUpdate') }}
-                <span v-if="checkResultText" class="hint">{{ checkResultText }}</span>
-                <span v-else class="hint">{{ t('settings.checkUpdateHint') }}</span>
-              </span>
-              <Button variant="secondary" :disabled="checkingUpdate" @click="onCheckUpdate">
-                {{ checkingUpdate ? t('settings.updateChecking') : t('settings.checkUpdateBtn') }}
-              </Button>
-            </div>
-            <label v-if="updateTracker.canToggleAutoDownload" class="row">
-              <span class="rlabel">
-                {{ t('settings.autoDownloadUpdate') }}
-                <span class="hint">{{ t('settings.autoDownloadUpdateHint') }}</span>
-              </span>
-              <Switch
-                :model-value="updateTracker.autoDownload.value"
-                :label="t('settings.autoDownloadUpdate')"
-                @update:model-value="onAutoDownloadChange"
-              />
-            </label>
             </div>
           </section>
 
@@ -1439,21 +1360,6 @@ defineExpose({ confirmDiscard });
                 :disabled="contextInspectorLocked"
                 :label="t('settings.lab.contextInspector')"
                 @update:model-value="onContextInspectorChange"
-              />
-            </label>
-            <label class="row">
-              <span class="rlabel">
-                {{ t('settings.lab.promptPrediction') }}
-                <span class="hint">{{ t('settings.lab.promptPredictionHint') }}</span>
-                <span v-if="promptPredictionLockedByEnv && promptPredictionFeature" class="hint">
-                  {{ t('settings.lab.lockedByEnv', { env: promptPredictionFeature.env }) }}
-                </span>
-              </span>
-              <Switch
-                :model-value="promptPredictionEnabled"
-                :disabled="promptPredictionLocked"
-                :label="t('settings.lab.promptPrediction')"
-                @update:model-value="onPromptPredictionChange"
               />
             </label>
             </div>

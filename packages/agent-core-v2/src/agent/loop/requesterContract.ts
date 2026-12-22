@@ -23,9 +23,7 @@ export function requestSourceOf(attributes: LlmRequestAttributes | undefined): A
   const kind = attributes?.kind;
   const requestKind = kind === 'compaction'
     ? 'full_compaction'
-    : kind === 'prediction'
-      ? 'prompt_prediction'
-      : kind;
+    : kind;
   return {
     type: 'operation',
     ...(attributes?.turnId === undefined ? {} : { turnId: attributes.turnId }),

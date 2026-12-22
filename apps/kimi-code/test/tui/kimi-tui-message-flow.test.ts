@@ -18312,18 +18312,18 @@ describe('KimiTUI session rating survey', () => {
 
   it('refreshes experimental feature snapshot when the experimental config section changes', async () => {
     let listener: ((change: { domain: string; value: unknown }) => void) | undefined;
-    let promptPredictionEnabled = false;
+    let waitForEnabled = false;
     const getExperimentalFeatures = vi.fn(async () => [
       {
-        id: 'prompt_prediction',
-        title: 'Prompt prediction',
-        description: 'Predict the next prompt.',
+        id: 'wait_for',
+        title: 'Wait for background tasks',
+        description: 'Wait for a background task to finish.',
         stage: 'experimental' as const,
         effectTiming: 'immediate' as const,
-        env: 'KIMI_CODE_EXPERIMENTAL_PROMPT_PREDICTION',
-        enabled: promptPredictionEnabled,
-        active: promptPredictionEnabled,
-        source: promptPredictionEnabled ? ('config' as const) : ('default' as const),
+        env: 'KIMI_CODE_EXPERIMENTAL_WAIT_FOR',
+        enabled: waitForEnabled,
+        active: waitForEnabled,
+        source: waitForEnabled ? ('config' as const) : ('default' as const),
       },
     ]);
     try {
@@ -18336,15 +18336,15 @@ describe('KimiTUI session rating survey', () => {
           },
         ),
       });
-      expect(isExperimentalFlagEnabled('prompt_prediction')).toBe(false);
+      expect(isExperimentalFlagEnabled('wait_for')).toBe(false);
 
-      promptPredictionEnabled = true;
-      listener?.({ domain: 'experimental', value: { prompt_prediction: true } });
-      await vi.waitFor(() => expect(isExperimentalFlagEnabled('prompt_prediction')).toBe(true));
+      waitForEnabled = true;
+      listener?.({ domain: 'experimental', value: { wait_for: true } });
+      await vi.waitFor(() => expect(isExperimentalFlagEnabled('wait_for')).toBe(true));
 
-      promptPredictionEnabled = false;
-      listener?.({ domain: 'experimental', value: { prompt_prediction: false } });
-      await vi.waitFor(() => expect(isExperimentalFlagEnabled('prompt_prediction')).toBe(false));
+      waitForEnabled = false;
+      listener?.({ domain: 'experimental', value: { wait_for: false } });
+      await vi.waitFor(() => expect(isExperimentalFlagEnabled('wait_for')).toBe(false));
     } finally {
       setExperimentalFeatures([]);
     }

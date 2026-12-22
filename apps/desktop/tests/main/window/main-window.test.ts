@@ -1276,11 +1276,11 @@ describe('custom title bar window chrome', () => {
 describe('Windows taskbar identity', () => {
   it('keeps Preview taskbar grouping and relaunch metadata separate from stable', () => {
     expect(windowsAppDetails('win32', true, 'C:\\Preview\\icon.ico', 'C:\\Preview\\Kimi Code Preview.exe', 'C:\\Preview', '0.0.25-preview.123.1.g12345678')).toEqual({
-      appId: 'com.kimi.code.desktop.preview',
+      appId: 'com.kimi.solo.desktop.preview',
       appIconPath: 'C:\\Preview\\icon.ico',
       appIconIndex: 0,
       relaunchCommand: '"C:\\Preview\\Kimi Code Preview.exe"',
-      relaunchDisplayName: 'Kimi Code Preview',
+      relaunchDisplayName: 'Kimi Code Solo Preview',
     });
   });
   it('uses a separate branded identity for an unpackaged Windows window', () => {
@@ -1300,12 +1300,12 @@ describe('Windows taskbar identity', () => {
         'C:\\repo\\apps\\desktop',
       ),
     ).toEqual({
-      appId: 'com.kimi.code.desktop.dev',
+      appId: 'com.kimi.solo.desktop.dev',
       appIconPath: 'C:\\repo\\apps\\desktop\\build\\icon.ico',
       appIconIndex: 0,
       relaunchCommand:
         '"C:\\Program Files\\Electron\\electron.exe" "C:\\repo\\apps\\desktop"',
-      relaunchDisplayName: 'Kimi Code Dev',
+      relaunchDisplayName: 'Kimi Code Solo Dev',
     });
   });
 
@@ -1326,11 +1326,11 @@ describe('Windows taskbar identity', () => {
         'C:\\Program Files\\Kimi Code\\resources\\app.asar',
       ),
     ).toEqual({
-      appId: 'com.kimi.code.desktop',
+      appId: 'com.kimi.solo.desktop',
       appIconPath: 'C:\\app\\resources\\build\\icon.ico',
       appIconIndex: 0,
       relaunchCommand: '"C:\\Program Files\\Kimi Code\\Kimi Code.exe"',
-      relaunchDisplayName: 'Kimi Code',
+      relaunchDisplayName: 'Kimi Code Solo',
     });
   });
 

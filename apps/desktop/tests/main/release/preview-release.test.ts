@@ -40,7 +40,6 @@ vi.mock('../../../src/main/release/stable-settings-import', () => ({ consumePend
 vi.mock('../../../src/main/system/shell-env', () => ({ startShellEnvProbe: mocks.startShellEnvProbe }));
 vi.mock('../../../src/main/system/uninstall-power-settings', () => ({ restorePowerSettingsForUninstall: mocks.restorePowerSettingsForUninstall }));
 vi.mock('../../../src/main/app/lifecycle', () => ({ main: mocks.main }));
-vi.mock('electron-updater', () => ({ autoUpdater: mocks.updater }));
 vi.mock('../../../src/main/window/window-registry', () => ({ sendToRenderer: vi.fn(), markQuitting: vi.fn() }));
 vi.mock('../../../src/main/diagnostics/track', () => ({ trackDesktopEvent: vi.fn(), trySendDesktopEvent: vi.fn() }));
 vi.mock('../../../src/main/app/ui-state', () => ({ isUpdateAutoDownloadEnabled: () => true }));
@@ -73,6 +72,19 @@ describe('Preview distribution', () => {
     expect(mocks.appendSwitch).not.toHaveBeenCalled();
   });
 
+  it('sets an explicit Solo process name on the stable channel before logging', async () => {
+    const previousVersion = mocks.version;
+    mocks.version = '1.7.1';
+    try {
+      await import('../../../src/main/app/index');
+      await vi.waitFor(() => expect(mocks.main).toHaveBeenCalledOnce());
+      expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Solo');
+      expect(mocks.setName.mock.invocationCallOrder[0]).toBeLessThan(mocks.initMainLogging.mock.invocationCallOrder[0]!);
+    } finally {
+      mocks.version = previousVersion;
+    }
+  });
+
   it('selects its own user-data name before logging and does not import stable settings', async () => {
     await import('../../../src/main/app/index');
     await vi.waitFor(() => expect(mocks.main).toHaveBeenCalledOnce());
@@ -81,7 +93,7 @@ describe('Preview distribution', () => {
       { scheme: 'shot', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } },
     ]);
     expect(mocks.registerSchemes.mock.invocationCallOrder[0]).toBeLessThan(mocks.main.mock.invocationCallOrder[0]!);
-    expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Preview');
+    expect(mocks.setName).toHaveBeenCalledWith('Kimi Code Solo Preview');
     expect(mocks.setName.mock.invocationCallOrder[0]).toBeLessThan(mocks.initMainLogging.mock.invocationCallOrder[0]!);
     expect(mocks.logLaunchBanner).toHaveBeenCalledOnce();
     expect(mocks.setName.mock.invocationCallOrder[0]).toBeLessThan(mocks.startCrashReporter.mock.invocationCallOrder[0]!);
@@ -105,15 +117,14 @@ describe('Preview distribution', () => {
     expect(await updater.requestUpdateCheck()).toEqual({ outcome: 'unsupported' });
     updater.requestUpdateDownload();
     await updater.requestUpdateInstall();
-    expect(mocks.updater.on).not.toHaveBeenCalled();
-    expect(mocks.updater.setFeedURL).not.toHaveBeenCalled();
-    expect(mocks.updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(updater.getUpdateStatus()).toEqual({ state: 'idle' });
+    expect(updater.getUpdateAutoDownload()).toBe(false);
   });
 
   it.each([
-    ['stable', false, false, 'com.kimi.code.desktop', 'Kimi Code'],
-    ['canary', true, false, 'com.kimi.code.desktop.canary', 'Kimi Code Canary'],
-    ['preview', false, true, 'com.kimi.code.desktop.preview', 'Kimi Code Preview'],
+    ['stable', false, false, 'com.kimi.solo.desktop', 'Kimi Code Solo'],
+    ['canary', true, false, 'com.kimi.solo.desktop.canary', 'Kimi Code Solo Canary'],
+    ['preview', false, true, 'com.kimi.solo.desktop.preview', 'Kimi Code Solo Preview'],
   ] as const)('packages %s with a distinct identity and the intended update/deep-link settings', (_, canary, preview, appId, productName) => {
     vi.stubEnv('KIMI_DESKTOP_CANARY', String(canary));
     vi.stubEnv('KIMI_DESKTOP_PREVIEW', String(preview));
@@ -124,15 +135,16 @@ describe('Preview distribution', () => {
       preview
         ? []
         : canary
-          ? [{ name: 'Kimi Code Canary', role: 'Viewer', schemes: ['kimi-code-canary'] }]
-          : [{ name: 'Kimi Code', role: 'Viewer', schemes: ['kimi-code'] }],
+          ? [{ name: 'Kimi Code Solo Canary', role: 'Viewer', schemes: ['kimi-code-solo-canary'] }]
+          : [{ name: 'Kimi Code Solo', role: 'Viewer', schemes: ['kimi-code-solo'] }],
     );
-    expect(config.publish === null).toBe(preview);
-    if (preview) expect(config.mac.artifactName).toBe('KimiCodePreview-${version}-${os}-${arch}.${ext}');
+    expect(config.publish).toBeNull();
+    if (preview) expect(config.mac.artifactName).toBe('KimiCodeSoloPreview-${version}-${os}-${arch}.${ext}');
     if (preview) {
-      expect(config.win.artifactName).toBe('KimiCodePreview-${version}-${os}-${arch}.${ext}');
+      expect(config.win.artifactName).toBe('KimiCodeSoloPreview-${version}-${os}-${arch}.${ext}');
       expect(config.win.icon).toBe('build/icon-preview.ico');
       expect(config.win.extraResources).toEqual([
+        { from: 'solo-plugins', to: 'solo-plugins', filter: ['**/*', '!.cache/**', '!.solo-plugin-cache/**'] },
         { from: 'build/icon-preview.ico', to: 'build/icon.ico' },
         { from: 'resources-stage/windows-bash', to: 'windows-bash' },
       ]);

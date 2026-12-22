@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -87,7 +87,7 @@ describe('PluginManager', () => {
     const legacyRoot = await mkdtemp(join(tmpdir(), 'plugin-legacy-webbridge-'));
     await writeFile(
       join(legacyRoot, 'kimi.plugin.json'),
-      JSON.stringify({ name: 'kimi-webbridge', version: '1.0.0' }),
+      JSON.stringify({ name: 'demo-webbridge', version: '1.0.0' }),
       'utf8',
     );
     await writeFile(
@@ -96,11 +96,11 @@ describe('PluginManager', () => {
         version: 1,
         plugins: [
           {
-            id: 'kimi-webbridge',
+            id: 'demo-webbridge',
             root: legacyRoot,
             source: 'zip-url',
             origin: 'marketplace',
-            catalogId: 'kimi-webbridge',
+            catalogId: 'demo-webbridge',
             enabled: false,
             installedAt: '2020-01-01T00:00:00.000Z',
             capabilities: { mcpServers: { mac: { enabled: false } } },
@@ -116,13 +116,13 @@ describe('PluginManager', () => {
     manager: PluginManager,
     fixture: { readonly buffer: Buffer },
   ): ReturnType<PluginManager['installAndReload']> {
-    return manager.installAndReload('https://example.test/kimi-browser-extension.zip', {
+    return manager.installAndReload('https://example.test/demo-browser-extension.zip', {
       expectedSha256: createHash('sha256').update(fixture.buffer).digest('hex'),
-      expectedPluginId: 'kimi-browser-extension',
+      expectedPluginId: 'demo-browser-extension',
       origin: 'marketplace',
-      catalogId: 'kimi-browser-extension',
-      migrateFrom: 'kimi-webbridge',
-      requiredSkill: 'kimi-webbridge',
+      catalogId: 'demo-browser-extension',
+      migrateFrom: 'demo-webbridge',
+      requiredSkill: 'demo-webbridge',
       fetchImpl: createAssetDownload(fixture.buffer).fetch,
     });
   }
@@ -576,6 +576,45 @@ describe('PluginManager', () => {
     expect(manager.get('demo')).toBeUndefined();
   });
 
+  it('enforces the declared SHA-256 for local ZIP marketplace installs before extraction', async () => {
+    const fixture = await makeZip('demo', '2.0.0');
+    const zipPath = join(fixture.dir, 'demo.zip');
+    await writeFile(zipPath, fixture.buffer);
+    try {
+      const manager = new PluginManager({ kimiHomeDir: home });
+      await manager.load();
+      const ledgerBefore = await readFile(join(home, 'plugins', 'installed.json'), 'utf8');
+      const digest = createHash('sha256').update(fixture.buffer).digest('hex');
+      const options = (expectedSha256: string) => ({
+        expectedSha256,
+        expectedPluginId: 'demo',
+        origin: 'marketplace' as const,
+        catalogId: 'demo',
+      });
+
+      await expect(
+        manager.installAndReload(zipPath, options('0'.repeat(64))),
+      ).rejects.toThrow('SHA-256 mismatch');
+      expect(await readFile(join(home, 'plugins', 'installed.json'), 'utf8')).toBe(ledgerBefore);
+      expect(manager.get('demo')).toMatchObject({ root, enabled: true });
+      await expect(readdir(join(home, 'plugins', 'managed', 'demo'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+
+      const installed = await manager.installAndReload(zipPath, options(digest.toUpperCase()));
+      expect(installed.record).toMatchObject({
+        id: 'demo',
+        enabled: true,
+        origin: 'marketplace',
+        catalogId: 'demo',
+        manifest: { version: '2.0.0' },
+      });
+      expect(installed.record.root).toContain('2.0.0-');
+    } finally {
+      await rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
   it('normalizes catalog and manifest IDs before installing and inspecting archives', async () => {
     const fixture = await makeZip('MY-PLUGIN');
     try {
@@ -976,7 +1015,7 @@ describe('PluginManager', () => {
 
   it('materializes the canonical WebBridge plugin and target skill before committing migration', async () => {
     const legacyRoot = await makeLegacyWebbridge();
-    const fixture = await makeZip('kimi-browser-extension', '2.0.0', 'kimi-webbridge');
+    const fixture = await makeZip('demo-browser-extension', '2.0.0', 'demo-webbridge');
     try {
       const manager = new PluginManager({ kimiHomeDir: home });
       await manager.load();
@@ -984,7 +1023,7 @@ describe('PluginManager', () => {
       const { record, summary } = await installWebbridge(manager, fixture);
 
       expect(record).toMatchObject({
-        id: 'kimi-browser-extension',
+        id: 'demo-browser-extension',
         enabled: false,
         installedAt: '2020-01-01T00:00:00.000Z',
         state: 'ok',
@@ -992,11 +1031,11 @@ describe('PluginManager', () => {
         capabilities: { mcpServers: { mac: { enabled: false } } },
       });
       expect(summary).toEqual({ added: [], removed: [], errors: [] });
-      expect(manager.get('kimi-webbridge')).toBeUndefined();
+      expect(manager.get('demo-webbridge')).toBeUndefined();
       const stored = JSON.parse(
         await readFile(join(home, 'plugins', 'installed.json'), 'utf8'),
       ) as { plugins: Array<{ id: string }> };
-      expect(stored.plugins.map((plugin) => plugin.id)).toEqual(['kimi-browser-extension']);
+      expect(stored.plugins.map((plugin) => plugin.id)).toEqual(['demo-browser-extension']);
     } finally {
       await rm(legacyRoot, { recursive: true, force: true });
       await rm(fixture.dir, { recursive: true, force: true });
@@ -1008,18 +1047,18 @@ describe('PluginManager', () => {
     { label: 'wrong', skillName: 'other-skill' },
   ])('keeps the legacy WebBridge record when the new package has a $label target skill', async ({ skillName }) => {
     const legacyRoot = await makeLegacyWebbridge();
-    const fixture = await makeZip('kimi-browser-extension', '2.0.0', skillName);
+    const fixture = await makeZip('demo-browser-extension', '2.0.0', skillName);
     try {
       const manager = new PluginManager({ kimiHomeDir: home });
       await manager.load();
       const before = await readFile(join(home, 'plugins', 'installed.json'), 'utf8');
 
       await expect(installWebbridge(manager, fixture)).rejects.toThrow(
-        'does not provide required skill "kimi-webbridge"',
+        'does not provide required skill "demo-webbridge"',
       );
 
-      expect(manager.get('kimi-browser-extension')).toBeUndefined();
-      expect(manager.get('kimi-webbridge')).toMatchObject({
+      expect(manager.get('demo-browser-extension')).toBeUndefined();
+      expect(manager.get('demo-webbridge')).toMatchObject({
         enabled: false,
         installedAt: '2020-01-01T00:00:00.000Z',
         capabilities: { mcpServers: { mac: { enabled: false } } },
@@ -1034,7 +1073,7 @@ describe('PluginManager', () => {
   it('ignores unrelated plugin reload errors when validating the WebBridge migration', async () => {
     const legacyRoot = await makeLegacyWebbridge();
     const brokenRoot = await mkdtemp(join(tmpdir(), 'plugin-broken-'));
-    const fixture = await makeZip('kimi-browser-extension', '2.0.0', 'kimi-webbridge');
+    const fixture = await makeZip('demo-browser-extension', '2.0.0', 'demo-webbridge');
     try {
       const installedPath = join(home, 'plugins', 'installed.json');
       const installed = JSON.parse(await readFile(installedPath, 'utf8')) as {
@@ -1073,7 +1112,7 @@ describe('PluginManager', () => {
       expect(result.summary.errors).toEqual([
         expect.objectContaining({ id: 'broken-plugin' }),
       ]);
-      expect(manager.get('kimi-browser-extension')?.state).toBe('ok');
+      expect(manager.get('demo-browser-extension')?.state).toBe('ok');
     } finally {
       await rm(legacyRoot, { recursive: true, force: true });
       await rm(brokenRoot, { recursive: true, force: true });
@@ -1083,7 +1122,7 @@ describe('PluginManager', () => {
 
   it('restores the legacy record and managed copy when WebBridge reload materialization fails', async () => {
     const legacyRoot = await makeLegacyWebbridge();
-    const fixture = await makeZip('kimi-browser-extension', '2.0.0', 'kimi-webbridge');
+    const fixture = await makeZip('demo-browser-extension', '2.0.0', 'demo-webbridge');
     try {
       let discoveries = 0;
       const manager = new PluginManager({
@@ -1101,8 +1140,8 @@ describe('PluginManager', () => {
         /failed to reload after installation.*reload materialize failed/,
       );
 
-      expect(manager.get('kimi-browser-extension')).toBeUndefined();
-      expect(manager.get('kimi-webbridge')).toMatchObject({
+      expect(manager.get('demo-browser-extension')).toBeUndefined();
+      expect(manager.get('demo-webbridge')).toMatchObject({
         enabled: false,
         installedAt: '2020-01-01T00:00:00.000Z',
       });
@@ -1110,7 +1149,7 @@ describe('PluginManager', () => {
       expect(JSON.parse(restored)).toEqual(JSON.parse(before));
       await expect(
         readFile(
-          join(home, 'plugins', 'managed', 'kimi-browser-extension', 'kimi.plugin.json'),
+          join(home, 'plugins', 'managed', 'demo-browser-extension', 'kimi.plugin.json'),
           'utf8',
         ),
       ).rejects.toThrow();
@@ -1122,7 +1161,7 @@ describe('PluginManager', () => {
 
   it('rejects migration when the target skill is absent from the reloaded canonical plugin', async () => {
     const legacyRoot = await makeLegacyWebbridge();
-    const fixture = await makeZip('kimi-browser-extension', '2.0.0', 'kimi-webbridge');
+    const fixture = await makeZip('demo-browser-extension', '2.0.0', 'demo-webbridge');
     try {
       let discoveries = 0;
       const manager = new PluginManager({
@@ -1138,18 +1177,18 @@ describe('PluginManager', () => {
       await manager.load();
 
       await expect(installWebbridge(manager, fixture)).rejects.toThrow(
-        /failed to reload after installation.*does not provide required skill "kimi-webbridge"/,
+        /failed to reload after installation.*does not provide required skill "demo-webbridge"/,
       );
 
-      expect(manager.get('kimi-browser-extension')).toBeUndefined();
-      expect(manager.get('kimi-webbridge')).toMatchObject({
+      expect(manager.get('demo-browser-extension')).toBeUndefined();
+      expect(manager.get('demo-webbridge')).toMatchObject({
         enabled: false,
         installedAt: '2020-01-01T00:00:00.000Z',
       });
       const stored = JSON.parse(
         await readFile(join(home, 'plugins', 'installed.json'), 'utf8'),
       ) as { plugins: Array<{ id: string }> };
-      expect(stored.plugins.map((plugin) => plugin.id)).toEqual(['kimi-webbridge']);
+      expect(stored.plugins.map((plugin) => plugin.id)).toEqual(['demo-webbridge']);
     } finally {
       await rm(legacyRoot, { recursive: true, force: true });
       await rm(fixture.dir, { recursive: true, force: true });
@@ -1158,7 +1197,7 @@ describe('PluginManager', () => {
 
   it('reports compensation failure while restoring the in-memory legacy WebBridge record', async () => {
     const legacyRoot = await makeLegacyWebbridge();
-    const fixture = await makeZip('kimi-browser-extension', '2.0.0', 'kimi-webbridge');
+    const fixture = await makeZip('demo-browser-extension', '2.0.0', 'demo-webbridge');
     try {
       let discoveries = 0;
       const manager = new PluginManager({
@@ -1181,14 +1220,115 @@ describe('PluginManager', () => {
         'previous plugin state could not be fully restored',
       );
       expect((failure as Error).cause).toBeInstanceOf(AggregateError);
-      expect(manager.get('kimi-browser-extension')).toBeUndefined();
-      expect(manager.get('kimi-webbridge')).toMatchObject({
+      expect(manager.get('demo-browser-extension')).toBeUndefined();
+      expect(manager.get('demo-webbridge')).toMatchObject({
         enabled: false,
         installedAt: '2020-01-01T00:00:00.000Z',
       });
     } finally {
       await rm(legacyRoot, { recursive: true, force: true });
       await rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  it('restores the previous enabled version and ledger when an update fails during reload', async () => {
+    const v1 = await makeZip('demo', '1.0.0');
+    const v2 = await makeZip('demo', '2.0.0');
+    try {
+      const manager = new PluginManager({ kimiHomeDir: home });
+      await manager.load();
+      const optionsFor = (fixture: { readonly buffer: Buffer }) => ({
+        expectedSha256: createHash('sha256').update(fixture.buffer).digest('hex'),
+        expectedPluginId: 'demo',
+        origin: 'custom' as const,
+        fetchImpl: createAssetDownload(fixture.buffer).fetch,
+      });
+      const first = await manager.installAndReload('https://example.test/demo-v1.zip', optionsFor(v1));
+      const v1Root = first.record.root;
+      expect(first.record).toMatchObject({ enabled: true, manifest: { version: '1.0.0' } });
+      const ledgerBefore = await readFile(join(home, 'plugins', 'installed.json'), 'utf8');
+      const reload = vi.spyOn(manager, 'reload').mockResolvedValue({
+        added: [],
+        removed: [],
+        errors: [{ id: 'demo', message: 'simulated activation failure' }],
+      });
+
+      await expect(
+        manager.installAndReload('https://example.test/demo-v2.zip', optionsFor(v2)),
+      ).rejects.toThrow(/failed to reload after installation.*simulated activation failure/);
+      reload.mockRestore();
+
+      expect(manager.get('demo')).toMatchObject({
+        root: v1Root,
+        enabled: true,
+        state: 'ok',
+        manifest: { version: '1.0.0' },
+      });
+      expect(await readFile(join(home, 'plugins', 'installed.json'), 'utf8')).toBe(ledgerBefore);
+      expect(JSON.parse(await readFile(join(v1Root, 'kimi.plugin.json'), 'utf8'))).toMatchObject({
+        version: '1.0.0',
+      });
+      const managedVersions = await readdir(join(home, 'plugins', 'managed', 'demo'));
+      expect(managedVersions.filter((entry) => entry.startsWith('2.0.0-'))).toEqual([]);
+      expect(managedVersions.some((entry) => entry.startsWith('1.0.0-'))).toBe(true);
+
+      await manager.setEnabled('demo', false);
+      expect(manager.get('demo')).toMatchObject({ root: v1Root, enabled: false });
+    } finally {
+      await rm(v1.dir, { recursive: true, force: true });
+      await rm(v2.dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps healthy plugins loaded while reporting a single corrupt plugin on reload', async () => {
+    const brokenRoot = await mkdtemp(join(tmpdir(), 'plugin-broken-reload-'));
+    try {
+      await writeFile(join(brokenRoot, 'kimi.plugin.json'), '{ not valid json', 'utf8');
+      const ledgerPath = join(home, 'plugins', 'installed.json');
+      const ledger = JSON.parse(await readFile(ledgerPath, 'utf8')) as {
+        version: number;
+        plugins: Array<Record<string, unknown>>;
+      };
+      ledger.plugins.push({
+        id: 'broken-demo',
+        root: brokenRoot,
+        source: 'local-path',
+        enabled: true,
+        installedAt: '2026-01-01T00:00:00.000Z',
+      });
+      await writeFile(ledgerPath, JSON.stringify(ledger), 'utf8');
+      const manager = new PluginManager({ kimiHomeDir: home });
+      await manager.load();
+
+      const summary = await manager.reload();
+
+      expect(manager.get('demo')).toMatchObject({ id: 'demo', state: 'ok', enabled: true });
+      expect(manager.get('broken-demo')).toMatchObject({
+        state: 'error',
+        manifest: undefined,
+        diagnostics: [
+          expect.objectContaining({
+            severity: 'error',
+            message: expect.stringContaining('Failed to parse kimi.plugin.json'),
+          }),
+        ],
+      });
+      expect(summary.errors).toEqual([]);
+      expect(manager.summaries().find((entry) => entry.id === 'broken-demo')).toMatchObject({
+        state: 'error',
+        hasErrors: true,
+      });
+
+      await writeFile(
+        join(brokenRoot, 'kimi.plugin.json'),
+        JSON.stringify({ name: 'broken-demo', version: '1.0.0' }),
+        'utf8',
+      );
+      const recovered = await manager.reload();
+      expect(recovered.errors).toEqual([]);
+      expect(manager.get('broken-demo')).toMatchObject({ state: 'ok', enabled: true });
+    } finally {
+      await rm(brokenRoot, { recursive: true, force: true });
     }
   });
 

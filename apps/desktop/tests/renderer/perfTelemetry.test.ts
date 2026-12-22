@@ -53,19 +53,4 @@ describe('renderer perf telemetry event schemas', () => {
     });
   });
 
-  describe('prompt prediction', () => {
-    const base = {
-      prediction_id: 'prediction-1',
-      turn_id: 7,
-      duration_ms: 120,
-      prediction_chars: 10,
-    };
-
-    it('accepts the client funnel without prediction text', () => {
-      expect(parse('prediction_shown', base).success).toBe(true);
-      expect(parse('prediction_accepted', { ...base, key: 'tab' }).success).toBe(true);
-      expect(parse('prediction_submitted', { ...base, edited: true }).success).toBe(true);
-      expect(parse('prediction_accepted', { ...base, key: 'enter' }).success).toBe(false);
-    });
-  });
 });

@@ -1,0 +1,20 @@
+#!/usr/bin/expect -f
+# Passwords come from Bubblewrap's supported environment variables, never guessed prompts.
+set timeout 20
+cd $env(TWA_DIR)
+spawn bubblewrap build --skipPwaValidation
+# Before compilation Bubblewrap may ask to regenerate a changed manifest.
+set n 0
+expect {
+  timeout {
+    incr n
+    if {$n <= 12} { send -- "\r" }
+    exp_continue
+  }
+  eof
+}
+if {[catch {wait} result] || [llength $result] != 4 || [lindex $result 2] != 0} {
+  puts stderr "ERROR: bubblewrap build did not exit normally"
+  exit 1
+}
+exit [lindex $result 3]

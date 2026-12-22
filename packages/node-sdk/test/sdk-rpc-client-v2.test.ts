@@ -533,11 +533,6 @@ describe('SDKRpcClientV2 (agent-core-v2 wiring)', () => {
       expect(binding.environmentId).toBe('local');
       expect(binding).toEqual({ environmentId: 'local' });
       expect(await session.getEnvironment()).toEqual(binding);
-      await expect(session.predictNextPrompt({
-        predictionId: 'prediction-1',
-        expectedTurnId: 0,
-      })).resolves.toBeNull();
-      await expect(session.cancelPromptPrediction('prediction-1', 'escape')).resolves.toBe(false);
     } finally {
       await harness.close();
     }
@@ -5861,7 +5856,7 @@ describe('SDKRpcClientV2 engine telemetry', () => {
     tempDirs.push(workDir);
     await writeFile(
       join(homeDir, 'config.toml'),
-      '[experimental]\nprompt_prediction = true\nwait_for = true\n',
+      '[experimental]\nwait_for = true\n',
       'utf-8',
     );
     const records: TelemetryRecord[] = [];
@@ -5888,7 +5883,6 @@ describe('SDKRpcClientV2 engine telemetry', () => {
       });
       for (const record of started) {
         const flags = String(record.properties?.['experimental_flags'] ?? '').split(',');
-        expect(flags).toContain('prompt_prediction');
         expect(flags).toContain('wait_for');
         expect(flags).not.toContain('notify_user');
       }

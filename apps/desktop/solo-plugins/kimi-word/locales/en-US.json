@@ -1,0 +1,15 @@
+{
+  "displayName": "Word",
+  "shortDescription": "Word editing tool",
+  "longDescription": "Create and edit Word documents — comments, tracked changes, lossless editing, and more.",
+  "developerName": "陈映江",
+  "tryPrompts": [
+    "to create an onboarding guide for new employees"
+  ],
+  "skillOverrides": {
+    "kimi-word": {
+      "displayName": "Word Document Editing",
+      "description": "Creates, edits, and repairs Word documents with comments, tracked changes, and Markdown conversion."
+    }
+  }
+}

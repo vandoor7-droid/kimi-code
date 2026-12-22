@@ -1,11 +1,21 @@
 export const TOWER_ROOT = '.tower';
 export const COMMS_DIR = `${TOWER_ROOT}/comms`;
+export const TOWER_INSTANCES_DIR = `${TOWER_ROOT}/instances`;
+export const TOWER_LOCKS_DIR = `${TOWER_ROOT}/locks`;
+export const REPO_GIT_LOCK = `${TOWER_LOCKS_DIR}/repo-git.lock`;
 export const INBOX_DIR = `${COMMS_DIR}/inbox`;
 export const FINDINGS_DIR = `${COMMS_DIR}/findings`;
 export const REVIEWS_DIR = `${COMMS_DIR}/reviews`;
 export const MISSIONS_DIR = `${COMMS_DIR}/missions`;
 export const LOG_DIR = `${COMMS_DIR}/log`;
 export const WORKTREES_DIR = `${TOWER_ROOT}/worktrees`;
+export function towerInstancePath(instanceKey: string, rel: string): string {
+  const normalized = rel.replaceAll('\\', '/');
+  const suffix = normalized === TOWER_ROOT ? '' : normalized.startsWith(`${TOWER_ROOT}/`) ? normalized.slice(TOWER_ROOT.length + 1) : normalized;
+  return suffix.length === 0
+    ? `${TOWER_INSTANCES_DIR}/${instanceKey}`
+    : `${TOWER_INSTANCES_DIR}/${instanceKey}/${suffix}`;
+}
 
 export const STATE_FILE = `${COMMS_DIR}/state.json`;
 export const ACTIVITY_LOG = `${LOG_DIR}/activity.log`;

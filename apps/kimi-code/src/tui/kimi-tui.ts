@@ -169,7 +169,6 @@ import {
   ProgramResumeController,
 } from './controllers/program-resume';
 import { ProgramStatusController } from './controllers/program-status';
-import { PromptPredictionController } from './controllers/prompt-prediction';
 import { SessionEventHandler } from './controllers/session-event-handler';
 import { showSessionOccupancyPrompt } from './controllers/session-occupancy';
 import { SessionReplayRenderer } from './controllers/session-replay';
@@ -304,7 +303,6 @@ export interface KimiTUIStartupInput {
   readonly tuiConfig: TuiConfig;
   readonly resolvedTuiMode?: TuiMode;
   readonly animationFrameRate?: number;
-  readonly tuiDom?: boolean;
   readonly version: string;
   readonly workDir: string;
   readonly projectRoot?: string;
@@ -504,7 +502,6 @@ export class KimiTUI {
   readonly editorKeyboard: EditorKeyboardController;
   readonly modelMigration: ModelMigrationController;
   readonly tuiModePrompt: TuiModePromptController;
-  readonly promptPredictionController: PromptPredictionController;
   readonly worktreeCreation: WorktreeCreationController;
   readonly worktreePanel: WorktreePanelController;
   readonly worktreeExit: WorktreeExitController;
@@ -568,7 +565,6 @@ export class KimiTUI {
       initialAppState: createInitialAppState(startupInput),
       resolvedTuiMode: startupInput.resolvedTuiMode,
       animationFrameRate: startupInput.animationFrameRate,
-      tuiDom: startupInput.tuiDom,
       startup: {
         sessionFlag: startupInput.cliOptions.session,
         continueLast: startupInput.cliOptions.continue,
@@ -670,7 +666,6 @@ export class KimiTUI {
     });
     this.modelMigration = new ModelMigrationController(this);
     this.tuiModePrompt = new TuiModePromptController(this);
-    this.promptPredictionController = new PromptPredictionController(this);
     this.worktreeCreation = new WorktreeCreationController(this);
     this.worktreePanel = new WorktreePanelController(this);
     this.worktreeExit = new WorktreeExitController(this);
@@ -1273,11 +1268,6 @@ export class KimiTUI {
       setExperimentalFeatures(features);
       this.sessionEventHandler.notifications.setEnabled(isExperimentalFlagEnabled('notify_user'));
       this.refreshSlashCommandAutocomplete();
-      if (isExperimentalFlagEnabled('prompt_prediction')) {
-        this.promptPredictionController?.handleLoopIdle();
-      } else {
-        this.promptPredictionController?.reset();
-      }
       this.state.ui.requestRender();
     } catch {}
   }
@@ -1460,7 +1450,6 @@ export class KimiTUI {
     this.streamingUI.clearActiveCompaction();
     this.streamingUI.resetToolUi();
     this.disposeTranscriptChildren();
-    this.promptPredictionController.dispose();
     this.worktreeCreation.dispose();
     this.editorKeyboard.dispose();
     this.surveyController.dispose();
@@ -2414,7 +2403,6 @@ export class KimiTUI {
   }
 
   handleTurnStarted(event: TurnStartedEvent): void {
-    this.promptPredictionController.handleTurnStarted();
     this.staging.handleTurnStarted(event);
     this.surveyController.notifyTurnStarted(event.origin);
     this.programStatus.beginTurn(event.origin);
@@ -2426,14 +2414,6 @@ export class KimiTUI {
     this.programStatus.finishTurn(event);
     this.state.footer.refreshGitStatus();
     if (event.reason === 'completed') void this.maybeAutoGenerateSessionTitle();
-  }
-
-  handlePromptPredictionTurnEnded(event: TurnEndedEvent): void {
-    this.promptPredictionController.handleTurnEnded(event);
-  }
-
-  handlePromptPredictionIdle(): void {
-    this.promptPredictionController.handleLoopIdle();
   }
 
   private async maybeAutoGenerateSessionTitle(): Promise<void> {
@@ -3994,7 +3974,6 @@ export class KimiTUI {
   resetSessionRuntime(options?: { readonly keepQueuedMessages?: boolean }): void {
     this.aborted = false;
     this.cacheHint.resetRuntime();
-    this.promptPredictionController.reset();
     this.surveyController.reset();
     this.streamingUI.discardPending();
     this.streamingUI.resetContinuation();

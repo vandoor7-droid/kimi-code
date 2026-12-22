@@ -12,12 +12,12 @@ import { darkColors } from '#/tui/theme/colors';
 function feature(overrides: Partial<ExperimentalFeatureState> = {}): ExperimentalFeatureState {
   const enabled = overrides.enabled ?? true;
   return {
-    id: 'prompt_prediction',
-    title: 'Prompt prediction',
-    description: 'Predict the next prompt.',
+    id: 'wait_for',
+    title: 'Wait for background tasks',
+    description: 'Wait for a background task to finish.',
     stage: 'experimental',
     effectTiming: 'immediate',
-    env: 'KIMI_CODE_EXPERIMENTAL_PROMPT_PREDICTION',
+    env: 'KIMI_CODE_EXPERIMENTAL_WAIT_FOR',
     enabled,
     active: overrides.active ?? enabled,
     source: 'default',
@@ -85,13 +85,13 @@ describe('experimental feature command handlers', () => {
   it('persists config overrides, refreshes command flags, closes the panel, and reloads immediate features', async () => {
     const host = makeHost();
 
-    await applyExperimentalFeatureChanges(host, [{ id: 'prompt_prediction', enabled: false }]);
+    await applyExperimentalFeatureChanges(host, [{ id: 'wait_for', enabled: false }]);
 
     expect(host.harness.setConfig).toHaveBeenCalledWith({
-      experimental: { cli: { prompt_prediction: false } },
+      experimental: { cli: { wait_for: false } },
     });
     expect(host.harness.getExperimentalFeatures).toHaveBeenCalledOnce();
-    expect(isExperimentalFlagEnabled('prompt_prediction')).toBe(false);
+    expect(isExperimentalFlagEnabled('wait_for')).toBe(false);
     expect(host.refreshSlashCommandAutocomplete).toHaveBeenCalled();
     expect(host.restoreEditor).toHaveBeenCalled();
     expect(host.harness.reloadSession).toHaveBeenCalledWith({ id: host.session.id });
@@ -102,7 +102,7 @@ describe('experimental feature command handlers', () => {
     );
     expect(host.track).toHaveBeenCalledWith('experimental_features_apply', {
       changed: 1,
-      changed_keys: 'prompt_prediction',
+      changed_keys: 'wait_for',
       beta_enabled: false,
       flags: '',
     });
@@ -141,7 +141,7 @@ describe('experimental feature command handlers', () => {
     host.harness.getExperimentalFeatures.mockResolvedValue([
       feature({ id: 'notify_user', stage: 'ga', enabled: true, active: true }),
       feature({ id: 'wait_for', stage: 'experimental', enabled: true, active: true }),
-      feature({ id: 'prompt_prediction', stage: 'experimental', enabled: true, active: true }),
+      feature({ id: 'context_inspector', stage: 'experimental', enabled: true, active: true }),
       feature({ id: 'tower', stage: 'experimental', enabled: false, active: false }),
     ]);
 
@@ -151,7 +151,7 @@ describe('experimental feature command handlers', () => {
       changed: 1,
       changed_keys: 'wait_for',
       beta_enabled: false,
-      flags: 'prompt_prediction,wait_for',
+      flags: 'context_inspector,wait_for',
     });
   });
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Badge, Button, Icon, Link, Spinner, Tooltip } from '@moonshot-ai/app-ui';
+import { Badge, Button, Icon, Link, Spinner, Switch, Tooltip } from '@moonshot-ai/app-ui';
 import type { AppPluginCapabilities } from '@moonshot-ai/app-core/api';
 import type {
   McpAuthorizationTarget,
@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   pluginId?: string;
   authorization?: Readonly<Record<string, McpAuthorizationViewState>>;
   authorizationError?: string;
+  mcpBusy?: boolean;
+  mcpError?: string;
 }>(), {
   capabilities: undefined,
   loading: false,
@@ -25,6 +27,8 @@ const props = withDefaults(defineProps<{
   pluginId: undefined,
   authorization: () => ({}),
   authorizationError: undefined,
+  mcpBusy: false,
+  mcpError: undefined,
 });
 
 const emit = defineEmits<{
@@ -33,6 +37,7 @@ const emit = defineEmits<{
   reset: [target: McpAuthorizationTarget];
   retry: [];
   retryCapabilities: [];
+  toggleMcp: [serverName: string, enabled: boolean];
 }>();
 
 const { t } = useI18n();
@@ -123,8 +128,10 @@ function confirmReset(): void {
       </Button>
     </div>
     <template v-else>
+      <p v-if="mcpError" class="plugin-capabilities__error" role="alert">{{ mcpError }}</p>
       <section v-if="hasMcpServers" class="plugin-capabilities__group">
         <h5 class="plugin-capabilities__group-title">{{ t('settings.plugins.applications') }}</h5>
+        <p v-if="pluginId" class="plugin-capabilities__hint">{{ t('settings.plugins.mcpToggleHint') }}</p>
         <ul class="plugin-capabilities__list">
           <li v-for="server in capabilities?.mcpServers" :key="server.runtimeName" class="plugin-capabilities__item">
             <img
@@ -149,6 +156,14 @@ function confirmReset(): void {
               </Badge>
             </div>
             <span v-if="server.description" class="plugin-capabilities__description">{{ server.description }}</span>
+            <div v-if="pluginId" class="plugin-capabilities__actions plugin-capabilities__toggle">
+              <Switch
+                :model-value="server.enabled"
+                :disabled="mcpBusy"
+                :label="t('settings.plugins.mcpServerEnabled')"
+                @update:model-value="emit('toggleMcp', server.name, $event)"
+              />
+            </div>
             <template v-if="authVisible(server)">
               <div class="plugin-capabilities__actions">
                 <template v-if="authState(server)?.status === 'oauth-authorized'">
@@ -340,6 +355,18 @@ function confirmReset(): void {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.plugin-capabilities__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.plugin-capabilities__toggle {
+  grid-row: 3;
+  align-self: end;
 }
 
 .plugin-capabilities__authorization-link {

@@ -8,12 +8,6 @@ Kimi Code CLI 以交互式 TUI 运行，核心由输入框、对话视图和状�
 
 **退出 CLI**：输入框为空时按 `Ctrl-D`，或空闲状态下连按 `Ctrl-C` 两次，或输入 `/exit`。流式输出期间按 `Ctrl-C` 或 `Esc` 是中断当前轮次，不会退出程序。
 
-## 提示词预测（Beta）
-
-主 Agent 正常完成轮次后，Kimi Code CLI 可以在空输入框中显示下一条提示词建议。建议通过旁路请求生成，不会自动提交。
-
-启动前设置 `KIMI_CODE_EXPERIMENTAL_PROMPT_PREDICTION=1`、在 `config.toml` 的 `[experimental.cli]`（或 `[experimental.desktop]`）下写入 `prompt_prediction = true`，或在 TUI 的 `/lab` 或桌面端和 Web UI 的设置 > 实验室中开启**提示词预测**（或**开启全部 Beta 功能**）即可启用。按 `Tab` 或 `→` 填入完整建议，编辑后按 `Enter` 提交。输入其他内容时建议暂时隐藏，清空输入后重新显示，可再次填入；开始新轮次或切换会话会清除建议。已取消、失败或阻塞的轮次不会生成建议。
-
 ## 粘贴图片与视频
 
 Kimi Code CLI 支持在输入框中直接粘贴图片和视频，让 AI 结合视觉内容理解你的问题——截图报错、UI 设计图、架构图，直接粘贴进去就能讨论，无需上传或转存。

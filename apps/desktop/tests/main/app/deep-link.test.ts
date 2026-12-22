@@ -43,50 +43,46 @@ beforeEach(() => {
 });
 
 describe('isKnownDeepLink', () => {
-  it('accepts the auth-success URL', () => {
-    expect(isKnownDeepLink('kimi-code://auth/success')).toBe(true);
-  });
-
-  it('accepts scheme/host case variants but keeps the path case-sensitive', () => {
-    expect(isKnownDeepLink('KIMI-CODE://auth/success')).toBe(true);
-    expect(isKnownDeepLink('kimi-code://AUTH/success')).toBe(true);
-    expect(isKnownDeepLink('kimi-code://auth/Success')).toBe(false);
+  it('rejects retired Kimi account auth-success URLs', () => {
+    expect(isKnownDeepLink('kimi-code-solo://auth/success')).toBe(false);
+    expect(isKnownDeepLink('KIMI-CODE-SOLO://auth/success')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://AUTH/success')).toBe(false);
   });
 
   it('rejects unknown paths, schemes, and junk', () => {
-    expect(isKnownDeepLink('kimi-code://auth/success/extra')).toBe(false);
-    expect(isKnownDeepLink('kimi-code://auth/failure')).toBe(false);
-    expect(isKnownDeepLink('kimi-code://open')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://auth/success/extra')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://auth/failure')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://open')).toBe(false);
     expect(isKnownDeepLink('https://auth/success')).toBe(false);
     expect(isKnownDeepLink('kimi-code:auth/success')).toBe(false);
     expect(isKnownDeepLink('')).toBe(false);
   });
 
   it('rejects query and fragment', () => {
-    expect(isKnownDeepLink('kimi-code://auth/success?code=x')).toBe(false);
-    expect(isKnownDeepLink('kimi-code://auth/success#token=x')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://auth/success?code=x')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://auth/success#token=x')).toBe(false);
   });
 });
 
 describe('extractDeepLink', () => {
   it('finds a deep link among process arguments', () => {
-    expect(extractDeepLink(['Kimi Code.exe', '--new-chat', 'kimi-code://auth/success'])).toBe(
-      'kimi-code://auth/success',
+    expect(extractDeepLink(['Kimi Code.exe', '--new-chat', 'kimi-code-solo://auth/success'])).toBe(
+      'kimi-code-solo://auth/success',
     );
   });
 
   it('finds a deep link with an uppercased scheme (same protocol)', () => {
-    expect(extractDeepLink(['Kimi Code.exe', 'KIMI-CODE://unknown/path'])).toBe(
-      'KIMI-CODE://unknown/path',
+    expect(extractDeepLink(['Kimi Code.exe', 'KIMI-CODE-SOLO://unknown/path'])).toBe(
+      'KIMI-CODE-SOLO://unknown/path',
     );
   });
 
   it('finds a canary deep link among process arguments', () => {
-    expect(extractDeepLink(['Kimi Code Canary.exe', 'kimi-code-canary://pr-preview/6054'])).toBe(
-      'kimi-code-canary://pr-preview/6054',
+    expect(extractDeepLink(['Kimi Code Canary.exe', 'kimi-code-solo-canary://pr-preview/6054'])).toBe(
+      'kimi-code-solo-canary://pr-preview/6054',
     );
-    expect(extractDeepLink(['Kimi Code Canary.exe', 'KIMI-CODE-CANARY://unknown'])).toBe(
-      'KIMI-CODE-CANARY://unknown',
+    expect(extractDeepLink(['Kimi Code Canary.exe', 'KIMI-CODE-SOLO-CANARY://unknown'])).toBe(
+      'KIMI-CODE-SOLO-CANARY://unknown',
     );
   });
 
@@ -157,14 +153,14 @@ describe('registerDeepLinkScheme', () => {
     ['unpackaged dev launches on macOS', 'darwin', false, '1.1.0', false],
     ['canary builds', 'win32', true, '1.1.1-canary.1', false],
     ['preview builds', 'darwin', true, '1.1.1-preview.123.1.g12345678', false],
-  ])('reports whether %s open kimi-code:// links', (_case, platform, packaged, version, available) => {
+  ])('reports whether %s open kimi-code-solo:// links', (_case, platform, packaged, version, available) => {
     Object.defineProperty(process, 'platform', { value: platform, enumerable: true, configurable: true });
     mocks.app.isPackaged = packaged;
     mocks.app.getVersion.mockReturnValue(version);
     expect(deepLinkSchemeAvailable()).toBe(available);
   });
 
-  it('reports kimi-code:// links as unavailable in e2e mode', () => {
+  it('reports kimi-code-solo:// links as unavailable in e2e mode', () => {
     asWindows();
     mocks.app.isPackaged = false;
     vi.stubEnv('KIMI_DESKTOP_E2E', '1');
@@ -208,46 +204,38 @@ describe('registerDeepLinkScheme', () => {
 });
 
 describe('handleDeepLink', () => {
-  it('shows the main window for the whitelisted auth-success URL', () => {
-    const showMainWindow = vi.fn();
-    handleDeepLink('kimi-code://auth/success', showMainWindow);
-    expect(showMainWindow).toHaveBeenCalledOnce();
-  });
-
-  it('wakes the renderer after showing the window for a whitelisted URL', () => {
+  it('ignores retired auth-success URLs and never wakes account login', () => {
     const showMainWindow = vi.fn();
     const notifyAuth = vi.fn();
-    handleDeepLink('kimi-code://auth/success', showMainWindow, notifyAuth);
-    expect(notifyAuth).toHaveBeenCalledOnce();
-    expect(showMainWindow.mock.invocationCallOrder[0]).toBeLessThan(
-      notifyAuth.mock.invocationCallOrder[0]!,
-    );
+    handleDeepLink('kimi-code-solo://auth/success', showMainWindow, notifyAuth);
+    expect(showMainWindow).not.toHaveBeenCalled();
+    expect(notifyAuth).not.toHaveBeenCalled();
   });
 
   it('does not wake the renderer for an unknown URL', () => {
     const showMainWindow = vi.fn();
     const notifyAuth = vi.fn();
-    handleDeepLink('kimi-code://unknown/path', showMainWindow, notifyAuth);
+    handleDeepLink('kimi-code-solo://unknown/path', showMainWindow, notifyAuth);
     expect(showMainWindow).not.toHaveBeenCalled();
     expect(notifyAuth).not.toHaveBeenCalled();
   });
 
-  it('shows the main window for a case-variant of the whitelisted URL', () => {
+  it('ignores a case-variant of the retired auth URL', () => {
     const showMainWindow = vi.fn();
-    handleDeepLink('KIMI-CODE://AUTH/success', showMainWindow);
-    expect(showMainWindow).toHaveBeenCalledOnce();
+    handleDeepLink('KIMI-CODE-SOLO://AUTH/success', showMainWindow);
+    expect(showMainWindow).not.toHaveBeenCalled();
   });
 
   it('ignores unknown URLs', () => {
     const showMainWindow = vi.fn();
-    handleDeepLink('kimi-code://unknown/path', showMainWindow);
+    handleDeepLink('kimi-code-solo://unknown/path', showMainWindow);
     expect(showMainWindow).not.toHaveBeenCalled();
   });
 
   it('redacts query and fragment before logging an unknown URL', () => {
-    handleDeepLink('kimi-code://unknown/path?code=secret#token=abc', vi.fn());
+    handleDeepLink('kimi-code-solo://unknown/path?code=secret#token=abc', vi.fn());
     expect(mocks.log.warn).toHaveBeenCalledWith(
-      '[kimi-desktop] ignoring unknown deep link: kimi-code://unknown/path',
+      '[kimi-desktop] ignoring unknown deep link: kimi-code-solo://unknown/path',
     );
   });
 });
@@ -258,7 +246,7 @@ describe('workspace deep links', () => {
     const show = vi.fn();
     const auth = vi.fn();
     const open = vi.fn();
-    handleDeepLink(`kimi-code://open${pathname}?root=${encodeURIComponent(root)}&new=1`, show, auth, open);
+    handleDeepLink(`kimi-code-solo://open${pathname}?root=${encodeURIComponent(root)}&new=1`, show, auth, open);
     expect(show).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledExactlyOnceWith(root);
     expect(show.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]!);
@@ -266,7 +254,7 @@ describe('workspace deep links', () => {
   });
 
   it.each(['', 'relative', '../project'])('rejects invalid root %s', (root) => {
-    expect(isKnownDeepLink(`kimi-code://open?root=${encodeURIComponent(root)}`)).toBe(false);
+    expect(isKnownDeepLink(`kimi-code-solo://open?root=${encodeURIComponent(root)}`)).toBe(false);
   });
 
   it.each(['', '&new=1'])('opens the decoded workspace without notifying auth %s', (suffix) => {
@@ -274,27 +262,27 @@ describe('workspace deep links', () => {
     const show = vi.fn();
     const auth = vi.fn();
     const open = vi.fn();
-    handleDeepLink(`kimi-code://open?root=${encodeURIComponent(root)}${suffix}`, show, auth, open);
+    handleDeepLink(`kimi-code-solo://open?root=${encodeURIComponent(root)}${suffix}`, show, auth, open);
     expect(show).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledWith(root);
     expect(auth).not.toHaveBeenCalled();
   });
 
   it.each([
-    'kimi-code://open?root=/tmp&new=0',
-    'kimi-code://open/extra?root=/tmp',
-    'kimi-code://open?root=/tmp#fragment',
-    'kimi-code://open?root=/tmp&root=/other',
-    'kimi-code://open?root=/tmp%00',
-    'kimi-code://user@open?root=/tmp',
+    'kimi-code-solo://open?root=/tmp&new=0',
+    'kimi-code-solo://open/extra?root=/tmp',
+    'kimi-code-solo://open?root=/tmp#fragment',
+    'kimi-code-solo://open?root=/tmp&root=/other',
+    'kimi-code-solo://open?root=/tmp%00',
+    'kimi-code-solo://user@open?root=/tmp',
     'https://open?root=/tmp',
-    'kimi-code://open//?root=/tmp',
-    'kimi-code://open/?root=relative',
-    'kimi-code://open/?root=/tmp&new=0',
-    'kimi-code://open/?root=/tmp#fragment',
-    'kimi-code://open/?root=/tmp&root=/other',
-    'kimi-code://open/?root=/tmp%00',
-    'kimi-code://user@open/?root=/tmp',
+    'kimi-code-solo://open//?root=/tmp',
+    'kimi-code-solo://open/?root=relative',
+    'kimi-code-solo://open/?root=/tmp&new=0',
+    'kimi-code-solo://open/?root=/tmp#fragment',
+    'kimi-code-solo://open/?root=/tmp&root=/other',
+    'kimi-code-solo://open/?root=/tmp%00',
+    'kimi-code-solo://user@open/?root=/tmp',
   ])('ignores malformed workspace links: %s', (url) => {
     const show = vi.fn();
     const open = vi.fn();
@@ -306,8 +294,8 @@ describe('workspace deep links', () => {
 
 describe('session deep links', () => {
   it.each([
-    ['kimi-code://sessions/session_00000000-0000-4000-8000-000000000003', 'session_00000000-0000-4000-8000-000000000003'],
-    ['KIMI-CODE://SESSIONS/Session_1', 'Session_1'],
+    ['kimi-code-solo://sessions/session_00000000-0000-4000-8000-000000000003', 'session_00000000-0000-4000-8000-000000000003'],
+    ['KIMI-CODE-SOLO://SESSIONS/Session_1', 'Session_1'],
   ])('opens the session in %s after showing the window', (url, sessionId) => {
     const show = vi.fn();
     const auth = vi.fn();
@@ -322,17 +310,17 @@ describe('session deep links', () => {
   });
 
   it.each([
-    'kimi-code://sessions',
-    'kimi-code://sessions/',
-    'kimi-code://sessions/session_1/',
-    'kimi-code://sessions/wd_app/session_1',
-    'kimi-code://sessions/session_1?prompt=hi',
-    'kimi-code://sessions/session_1#turn',
-    'kimi-code://sessions/session%2F1',
-    'kimi-code://sessions/..',
-    'kimi-code://user@sessions/session_1',
-    `kimi-code://sessions/${'a'.repeat(129)}`,
-    'kimi-code://session/session_1',
+    'kimi-code-solo://sessions',
+    'kimi-code-solo://sessions/',
+    'kimi-code-solo://sessions/session_1/',
+    'kimi-code-solo://sessions/wd_app/session_1',
+    'kimi-code-solo://sessions/session_1?prompt=hi',
+    'kimi-code-solo://sessions/session_1#turn',
+    'kimi-code-solo://sessions/session%2F1',
+    'kimi-code-solo://sessions/..',
+    'kimi-code-solo://user@sessions/session_1',
+    `kimi-code-solo://sessions/${'a'.repeat(129)}`,
+    'kimi-code-solo://session/session_1',
     'https://sessions/session_1',
   ])('ignores malformed session links: %s', (url) => {
     const show = vi.fn();
@@ -346,10 +334,10 @@ describe('session deep links', () => {
 
 describe('canary PR preview deep links', () => {
   it.each([
-    ['kimi-code-canary://pr-preview/6054', 6054],
-    ['KIMI-CODE-CANARY://PR-PREVIEW/42', 42],
-    ['kimi-code-canary://pr-preview?pr=6054', 6054],
-    ['kimi-code-canary://pr-preview/?pr=999999999', 999999999],
+    ['kimi-code-solo-canary://pr-preview/6054', 6054],
+    ['KIMI-CODE-SOLO-CANARY://PR-PREVIEW/42', 42],
+    ['kimi-code-solo-canary://pr-preview?pr=6054', 6054],
+    ['kimi-code-solo-canary://pr-preview/?pr=999999999', 999999999],
   ])('opens PR preview modal prefill for %s in canary builds after showing the window', (url, pr) => {
     mocks.app.getVersion.mockReturnValue('1.41.0-canary.1');
     const show = vi.fn();
@@ -370,43 +358,43 @@ describe('canary PR preview deep links', () => {
   it('accepts canary PR preview links in unpackaged local dev builds', () => {
     mocks.app.isPackaged = false;
     mocks.app.getVersion.mockReturnValue('1.41.0');
-    expect(isKnownDeepLink('kimi-code-canary://pr-preview/6054')).toBe(true);
+    expect(isKnownDeepLink('kimi-code-solo-canary://pr-preview/6054')).toBe(true);
   });
 
   it('isolates schemes across packaged channels', () => {
     mocks.app.isPackaged = true;
     mocks.app.getVersion.mockReturnValue('1.41.0');
-    expect(isKnownDeepLink('kimi-code-canary://pr-preview/6054')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo-canary://pr-preview/6054')).toBe(false);
 
     mocks.app.getVersion.mockReturnValue('1.41.0-canary.1');
-    expect(isKnownDeepLink('kimi-code://sessions/session_1')).toBe(false);
-    expect(isKnownDeepLink('kimi-code://open?root=/tmp')).toBe(false);
-    expect(isKnownDeepLink('kimi-code://auth/success')).toBe(false);
-    expect(isKnownDeepLink('kimi-code-canary://sessions/session_1')).toBe(false);
-    expect(isKnownDeepLink('kimi-code-canary://open?root=/tmp')).toBe(false);
-    expect(isKnownDeepLink('kimi-code-canary://auth/success')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://sessions/session_1')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://open?root=/tmp')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo://auth/success')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo-canary://sessions/session_1')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo-canary://open?root=/tmp')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo-canary://auth/success')).toBe(false);
 
     mocks.app.getVersion.mockReturnValue('1.41.0-preview.123.1.g12345678');
-    expect(isKnownDeepLink('kimi-code-canary://pr-preview/6054')).toBe(false);
+    expect(isKnownDeepLink('kimi-code-solo-canary://pr-preview/6054')).toBe(false);
   });
 
   it.each([
-    'kimi-code-canary://pr-preview',
-    'kimi-code-canary://pr-preview/',
-    'kimi-code-canary://pr-preview/0',
-    'kimi-code-canary://pr-preview/0123',
-    'kimi-code-canary://pr-preview/-5',
-    'kimi-code-canary://pr-preview/6054/',
-    'kimi-code-canary://pr-preview/6054/extra',
-    'kimi-code-canary://pr-preview/1000000000',
-    'kimi-code-canary://pr-preview/abc',
-    'kimi-code-canary://pr-preview/6054?pr=6054',
-    'kimi-code-canary://pr-preview?pr=0',
-    'kimi-code-canary://pr-preview?pr=6054&pr=6055',
-    'kimi-code-canary://pr-preview?pr=6054&auto=1',
-    'kimi-code-canary://pr-preview/6054#now',
-    'kimi-code-canary://user@pr-preview/6054',
-    'kimi-code://pr-preview/6054',
+    'kimi-code-solo-canary://pr-preview',
+    'kimi-code-solo-canary://pr-preview/',
+    'kimi-code-solo-canary://pr-preview/0',
+    'kimi-code-solo-canary://pr-preview/0123',
+    'kimi-code-solo-canary://pr-preview/-5',
+    'kimi-code-solo-canary://pr-preview/6054/',
+    'kimi-code-solo-canary://pr-preview/6054/extra',
+    'kimi-code-solo-canary://pr-preview/1000000000',
+    'kimi-code-solo-canary://pr-preview/abc',
+    'kimi-code-solo-canary://pr-preview/6054?pr=6054',
+    'kimi-code-solo-canary://pr-preview?pr=0',
+    'kimi-code-solo-canary://pr-preview?pr=6054&pr=6055',
+    'kimi-code-solo-canary://pr-preview?pr=6054&auto=1',
+    'kimi-code-solo-canary://pr-preview/6054#now',
+    'kimi-code-solo-canary://user@pr-preview/6054',
+    'kimi-code-solo://pr-preview/6054',
   ])('ignores malformed PR preview link: %s', (url) => {
     mocks.app.getVersion.mockReturnValue('1.41.0-canary.1');
     const show = vi.fn();
@@ -423,7 +411,7 @@ describe('canary PR preview deep links', () => {
       'Kimi Code Canary.exe',
       '--workspace=/work/kimi',
       '--no-pr-preview',
-      'kimi-code-canary://pr-preview/6054',
+      'kimi-code-solo-canary://pr-preview/6054',
     ];
     try {
       scheduleDesktopRelaunch();

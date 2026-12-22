@@ -91,7 +91,6 @@ registerAgentProfile({
   renderSystemPrompt: (context) =>
     renderSystemPromptResult('', context, {
       skillActive: skillActiveFor(AGENT_TOOLS),
-      builtinInstructions: context.builtinInstructions,
     }),
 });
 

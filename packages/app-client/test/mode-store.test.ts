@@ -69,7 +69,7 @@ describe('mode store persistence', () => {
 });
 
 describe('mode store setPlanMode', () => {
-  it('arms locally without a plan write, disarms tower, and persists the armed map', () => {
+  it('arms locally without a profile write, keeps tower independent, and persists the armed map', () => {
     sessionsStore().setActiveSessionId('sess_1');
     const persist = vi.fn().mockResolvedValue(true);
     setModeHooks({ persistSessionProfile: persist });
@@ -78,8 +78,7 @@ describe('mode store setPlanMode', () => {
 
     expect(modeStore().planArmedBySession.sess_1).toBe(true);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.planArmed)!)).toEqual({ sess_1: true });
-    expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith({ towerMode: false }, 'sess_1');
+    expect(persist).not.toHaveBeenCalled();
   });
 
   it('disarming a live plan mode clears it, marks pending, and writes the profile', () => {
@@ -93,7 +92,7 @@ describe('mode store setPlanMode', () => {
     expect(modeStore().planArmedBySession.sess_1).toBe(false);
     expect(modeStore().planModeBySession.sess_1).toBe(false);
     expect(modeStore().pendingPlanBySession.sess_1).toBeTypeOf('number');
-    expect(persist).toHaveBeenCalledWith({ planMode: false }, 'sess_1');
+    expect(persist).toHaveBeenCalledWith({ planMode: false, swarmMode: false, towerMode: false }, 'sess_1');
   });
 
   it('disarming without a live plan mode skips the profile write', () => {
@@ -125,7 +124,7 @@ describe('mode store setSwarmMode', () => {
     expect(modeStore().swarmModeBySession.sess_1).toBe(true);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.swarmMode)!)).toEqual({ sess_1: true });
     expect(modeStore().pendingSwarmBySession.sess_1).toBeTypeOf('number');
-    expect(persist).toHaveBeenCalledWith({ swarmMode: true, towerMode: false });
+    expect(persist).toHaveBeenCalledWith({ planMode: false, swarmMode: true, towerMode: false }, 'sess_1');
   });
 
   it('stages the draft when no session is active', () => {
@@ -153,7 +152,7 @@ describe('mode store enableSwarmMode', () => {
     modeStore().enableSwarmMode();
 
     expect(modeStore().swarmModeBySession.sess_1).toBe(true);
-    expect(persistSessionProfile).toHaveBeenCalledWith({ swarmMode: true, towerMode: false });
+    expect(persistSessionProfile).toHaveBeenCalledWith({ planMode: false, swarmMode: true, towerMode: false }, 'sess_1');
     expect(notifySwarmEnabled).toHaveBeenCalledOnce();
   });
 
@@ -225,7 +224,7 @@ describe('mode store setGoalMode', () => {
 
     expect(modeStore().goalModeBySession.sess_1).toBe(true);
     expect(modeStore().towerModeBySession.sess_1).toBe(false);
-    expect(persist).toHaveBeenCalledWith({ towerMode: false }, 'sess_1');
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ towerMode: false }), 'sess_1');
   });
 
   it('disarms draft tower mode when enabling draft goal mode', () => {
@@ -241,7 +240,7 @@ describe('mode store setGoalMode', () => {
 });
 
 describe('mode store setTowerMode', () => {
-  it('disarms plan, swarm, and goal modes when enabling tower mode for a session', async () => {
+  it('disarms only goal mode while keeping plan and swarm when enabling tower mode for a session', async () => {
     sessionsStore().setActiveSessionId('sess_1');
     const persist = vi.fn().mockResolvedValue(true);
     setModeHooks({ persistSessionProfile: persist });
@@ -253,13 +252,13 @@ describe('mode store setTowerMode', () => {
     await modeStore().setTowerMode(true);
 
     expect(modeStore().towerModeBySession.sess_1).toBe(true);
-    expect(modeStore().planArmedBySession.sess_1).toBe(false);
-    expect(modeStore().planModeBySession.sess_1).toBe(false);
-    expect(modeStore().swarmModeBySession.sess_1).toBe(false);
+    expect(modeStore().planArmedBySession.sess_1).toBe(true);
+    expect(modeStore().planModeBySession.sess_1).toBe(true);
+    expect(modeStore().swarmModeBySession.sess_1).toBe(true);
     expect(modeStore().goalModeBySession.sess_1).toBe(false);
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.goalMode)!)).toEqual({});
     expect(persist).toHaveBeenCalledWith(
-      { towerMode: true, towerBase: undefined, swarmMode: false, planMode: false },
+      { towerMode: true, towerBase: undefined, swarmMode: true, planMode: true },
       'sess_1',
     );
   });
@@ -312,7 +311,7 @@ describe('mode store setTowerMode', () => {
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.goalMode)!)).toEqual({});
   });
 
-  it('disarms draft plan, swarm, and goal modes when enabling draft tower mode', async () => {
+  it('disarms only draft goal mode while keeping draft plan and swarm when enabling tower mode', async () => {
     modeStore().draftModes.planMode = true;
     modeStore().draftModes.swarmMode = true;
     modeStore().draftModes.goalMode = true;
@@ -320,8 +319,8 @@ describe('mode store setTowerMode', () => {
     await modeStore().setTowerMode(true);
 
     expect(modeStore().draftModes).toEqual({
-      planMode: false,
-      swarmMode: false,
+      planMode: true,
+      swarmMode: true,
       towerMode: true,
       towerBase: undefined,
       goalMode: false,

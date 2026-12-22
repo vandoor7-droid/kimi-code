@@ -1287,7 +1287,7 @@ export interface AppCapabilityStatus {
   install: AppCapabilityInstallProgress;
 }
 
-export type AppPluginSource = 'local-path' | 'zip-url' | 'github';
+export type AppPluginSource = 'local-path' | 'local-zip' | 'zip-url' | 'github';
 
 export type AppPluginOrigin = 'marketplace' | 'custom' | 'unknown';
 
@@ -1339,6 +1339,41 @@ export interface AppPluginMcpServerInfo {
 export interface AppPluginCapabilities {
   skills: AppPluginSkillInfo[];
   mcpServers: AppPluginMcpServerInfo[];
+}
+
+export interface AppPluginSourceInspection {
+  id: string;
+  displayName: string;
+  version?: string;
+  description?: string;
+  authorName?: string;
+  homepage?: string;
+  license?: string;
+  source: 'local-path' | 'local-zip' | 'zip-url' | 'github';
+  sourceLabel: string;
+  sourceRef?: string;
+  digest: string;
+  alreadyInstalled: boolean;
+  agentCount: number;
+  commandCount: number;
+  hookCount: number;
+  systemPromptBytes: number;
+  skillInstructionsBytes: number;
+  skills: AppPluginSkillInfo[];
+  mcpServers: AppPluginMcpServerInfo[];
+  diagnostics: Array<{ severity: 'error' | 'warn' | 'info'; message: string }>;
+}
+
+export type AppPluginInstallOperationStatus = 'queued' | 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
+export interface AppPluginInstallOperation {
+  requestId: string;
+  status: AppPluginInstallOperationStatus;
+  stage: string;
+  logs: Array<{ at: string; stage: string; message: string }>;
+  startedAt: string;
+  finishedAt?: string;
+  error?: string;
+  result?: AppPluginSummary;
 }
 
 export type AppMcpAuthState =
@@ -1488,17 +1523,6 @@ export interface ServerMeta {
   webTitle: string;
 }
 
-export type PromptPredictionCancelReason =
-  | 'input'
-  | 'escape'
-  | 'new_turn'
-  | 'session'
-  | 'dialog'
-  | 'queue'
-  | 'submit'
-  | 'visibility'
-  | 'shutdown';
-
 export interface KimiWebApi {
   dispose(): void;
   getHealth(): Promise<{ status: 'ok'; uptimeSec: number }>;
@@ -1570,8 +1594,6 @@ export interface KimiWebApi {
   forkSession(sessionId: string, input?: { title?: string; turnIndex?: number }): Promise<AppSession>;
   startBtw(sessionId: string): Promise<{ agentId: string }>;
   closeAgent(sessionId: string, agentId: string): Promise<{ closed: true }>;
-  predictNextPrompt(sessionId: string, input: { predictionId: string; expectedTurnId: number }): Promise<string | null>;
-  cancelPromptPrediction(sessionId: string, predictionId: string, reason?: PromptPredictionCancelReason): Promise<boolean>;
   respondApproval(sessionId: string, approvalId: string, response: ApprovalResponse): Promise<InteractionRespondResult>;
   respondQuestion(sessionId: string, questionId: string, response: QuestionResponse): Promise<InteractionRespondResult>;
   dismissQuestion(sessionId: string, questionId: string): Promise<InteractionRespondResult>;
@@ -1584,11 +1606,19 @@ export interface KimiWebApi {
   requestCapabilityPermissions(capabilityId: string): Promise<AppCapabilityStatus>;
   listPlugins(): Promise<AppPluginSummary[]>;
   getPluginInfo(pluginId: string, locale?: string): Promise<AppPluginCapabilities>;
-  previewPlugin(input: { marketplaceId: string; expectedVersion?: string; expectedSha256?: string; locale?: string }): Promise<AppPluginCapabilities>;
-  listPluginMarketplace(): Promise<AppPluginMarketplaceEntry[]>;
-  installPlugin(input: string | { marketplaceId: string; expectedVersion?: string; expectedSha256?: string }): Promise<AppPluginSummary>;
+  previewPlugin(input: { marketplaceId: string; expectedVersion?: string; expectedSha256?: string; marketplaceSource?: string; locale?: string }): Promise<AppPluginCapabilities>;
+  inspectPluginSource(source: string, locale?: string): Promise<AppPluginSourceInspection>;
+  startPluginInstallOperation(input: { requestId: string; source: string; expectedDigest?: string }): Promise<AppPluginInstallOperation>;
+  getPluginInstallOperation(requestId: string): Promise<AppPluginInstallOperation>;
+  cancelPluginInstallOperation(requestId: string): Promise<{ cancelled: boolean; operation: AppPluginInstallOperation }>;
+  listPluginMarketplace(source?: string): Promise<AppPluginMarketplaceEntry[]>;
+  installPlugin(input: string | { source: string; expectedDigest?: string } | { marketplaceId: string; expectedVersion?: string; expectedSha256?: string; marketplaceSource?: string }): Promise<AppPluginSummary>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<{ ok: true }>;
   removePlugin(pluginId: string): Promise<{ ok: true }>;
+  /** Toggle one MCP server declared by an installed third-party plugin. */
+  setPluginMcpServerEnabled(pluginId: string, serverName: string, enabled: boolean): Promise<{ ok: true }>;
+  /** Permanently empty the recoverable plugin trash; returns how many copies were removed. */
+  clearPluginTrash(): Promise<{ removed: number }>;
   getMcpAuthStatuses(options?: { cwd?: string }): Promise<AppMcpAuthStatus[]>;
   inspectMcpAuthStatuses(locators: AppMcpServerLocator[], options?: { cwd?: string }): Promise<AppMcpAuthStatus[]>;
   beginMcpAuth(locator: AppMcpServerLocator, options?: { cwd?: string }): Promise<AppMcpAuthBeginResult>;

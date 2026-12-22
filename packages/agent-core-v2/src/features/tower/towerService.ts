@@ -2,7 +2,6 @@ import { isAbsolute, join, resolve } from 'node:path';
 
 import { ref, type LiveRef } from '#/_base/di/instantiation';
 import { Disposable, toDisposable } from '#/_base/di/lifecycle';
-import { type ISessionScopeHandle } from '#/_base/di/scope';
 import { ILogService } from '#/_base/log/log';
 import { userCancellationReason } from '#/_base/utils/abort';
 import { IAgentReminderService } from '#/features/reminder/reminderService';
@@ -33,17 +32,13 @@ import { IConfigService } from '#/app/config/config';
 import { IEventBus, ISessionEventBus } from '#/app/event/eventBus';
 import { IFeatureManager } from '#/app/feature/featureManager';
 import { IFlagService } from '#/app/flag/flag';
-import { ISessionManager } from '#/app/sessionManager/sessionManager';
 import { ITelemetryService } from '#/app/telemetry/telemetry';
 import { IBashParserService } from '#/app/bashParser/bashParser';
 import { IEventDispatcher } from '#/state/eventDispatcher';
-import { ISessionActivityView } from '#/session/sessionActivity/sessionActivity';
 import { isWithinDirectory } from '#/tool/path-access';
 import type { ToolFileAccess } from '#/tool/toolContract';
 import { ISessionContext } from '#/session/sessionContext/sessionContext';
 import { ISessionWorkspaceContext } from '#/session/workspaceContext/workspaceContext';
-import { ISessionMetadata } from '#/session/sessionMetadata/sessionMetadata';
-import { isUntitled } from '#/session/sessionMetadata/promptMetadata';
 import { SubagentStarted } from '#/features/subagent/session/mirrorAgentRun';
 import { ISessionPermissionModeCoordinator } from '#/session/permissionMode/sessionPermissionModeCoordinator';
 import { TowerModeInjection } from './injection/towerModeInjection';
@@ -98,7 +93,7 @@ import {
   TOWER_RECONCILE_TICK_MS,
   towerDeathWakeGap,
 } from './reconcileWatch';
-import { TowerInboxSent, TowerModeEnter, TowerModeExit, towerKey, towerOwnerKey } from './towerOps';
+import { TowerInboxSent, TowerModeEnter, TowerModeExit, towerKey } from './towerOps';
 import { newTowerStore, runningTowerAgentIds } from './sandbox/ops/support';
 import {
   readTowerWakeFailure,
@@ -113,8 +108,6 @@ const TOWER_FLAG_VETO_TOOLS: ReadonlySet<string> = new Set(TOWER_TOOL_NAMES);
 const TOWER_ACTIVE_MODE_VETO_REASONS: Readonly<Record<string, string>> = {
   TodoList:
     'TodoList is not available while tower mode is active — mission state lives in the tower protocol (tower.plan / tower.mission / tower.status, MISSIONS.md), and todo semantics would serialize the fleet. Spawn every dependency-unblocked mission now, then end your turn: worker completions wake you.',
-  AgentSwarm:
-    'AgentSwarm is not available while tower mode is active — swarm and tower modes are mutually exclusive, and the tower fleet runs through tower.spawn, one mission per worker in its own worktree. If the work genuinely needs a swarm instead, exit tower mode first.',
 };
 
 export const TOWER_INBOX_WAKE_VARIANT = 'tower_inbox';
@@ -154,9 +147,8 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     @IAgentToolExecutorService private readonly toolExecutor: IAgentToolExecutorService,
     @IAgentScopeContext private readonly agentCtx: IAgentScopeContext,
     @ISessionContext private readonly sessionCtx: ISessionContext,
-    @IFlagService private readonly flags: IFlagService,
-    @ISessionManager private readonly sessions: ISessionManager,
-    @ITelemetryService private readonly telemetry: ITelemetryService,
+  @IFlagService private readonly flags: IFlagService,
+  @ITelemetryService private readonly telemetry: ITelemetryService,
     @IFeatureManager featureManager: IFeatureManager,
     @IConfigService config: IConfigService,
     @IAgentReminderService reminder: IAgentReminderService,
@@ -174,7 +166,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
   ) {
     super();
     this.agentState.contributeState(towerKey);
-    this.agentState.contributeState(towerOwnerKey);
     if (permissionModeCoordinator !== undefined) {
       this._register(
         permissionModeCoordinator.pin((member) => hasPinnedPermissionMode(member.profileName)),
@@ -184,7 +175,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     this._register(
       this.dispatcher.afterRestore('tower', async () => {
         this.migrateRestoredActiveTools();
-        await this.reconcileForeignTower();
         this.restoreTowerTools();
         if (this.isActive) {
           await this.modeMutex.current?.beforeTowerEnter();
@@ -324,7 +314,7 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
               context,
               denyToolExecution(
                 this.toolApproval.formatDenyMessage(
-                  'CreateGoal is not available while tower mode is active — tower mode and goals are mutually exclusive, and the previously active goal was paused when tower mode entered. If the work genuinely needs a goal instead, exit tower mode first.',
+                   'CreateGoal is not available while tower mode is active — goals are paused on tower entry and code-denied until you exit tower mode. Exit tower mode first if the work needs a goal instead.',
                 ),
               ),
             );
@@ -337,7 +327,7 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
             context,
             denyToolExecution(
               this.toolApproval.formatDenyMessage(
-                'Resuming a goal is not available while tower mode is active — tower mode and goals are mutually exclusive. If the work genuinely needs the goal instead, exit tower mode first.',
+                 'Resuming a goal is not available while tower mode is active — goals stay paused until you exit tower mode. Exit tower mode first if the work needs the goal instead.',
               ),
             ),
           );
@@ -447,7 +437,8 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
           const command = (args as { readonly command?: unknown }).command;
           if (typeof command !== 'string' || !commandNeedsTowerGuard(command)) return undefined;
           const mainCheckout = resolveTowerRepoRoot(this.sessionCtx.cwd);
-          if (!(await towerWorkspaceOwned(join(mainCheckout, STATE_FILE)))) return undefined;
+          const store = newTowerStore(this.sessionCtx);
+          if (!(await towerWorkspaceOwned(store.abs(STATE_FILE)))) return undefined;
           const cwdArg = (args as { readonly cwd?: unknown }).cwd;
           const cwd =
             typeof cwdArg === 'string'
@@ -501,29 +492,12 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     if (!this.flags.enabled(TOWER_FLAG_ID)) return { entered: false, reason: 'experiment-off' };
     if (!isTowerFeatureAssembled(this.flags)) return { entered: false, reason: 'feature-not-assembled' };
     if (!this.toolPolicy.isToolActive(TOWER_EXEC_TOOL_NAME)) return { entered: false, reason: 'tool-unavailable' };
-    const owner = await this.resolveTowerOwner();
-    if (owner !== undefined && owner !== this.sessionCtx.sessionId) {
-      const ownerHandle = this.sessions.get(owner);
-      if (ownerHandle !== undefined) {
-        const activity = ownerHandle.accessor.get(ISessionActivityView).state();
-        if (activity.busy || activity.pendingInteraction !== 'none') {
-          const ownerTitle = await this.resolveOwnerTitle(ownerHandle);
-          return { entered: false, reason: 'owned-by-live-session', owner, ownerTitle };
-        }
-        await ownerHandle.accessor
-          .get(IAgentLifecycleService)
-          .handleOf('main')
-          ?.accessor.get(IAgentTowerService)
-          .exit('takeover');
-      }
-    }
     if (base !== undefined) {
       await this.prepareUserBase(base);
     }
     if (this.isActive) {
       return { entered: true };
     }
-    await this.adoptTowerRoster();
     await this.modeMutex.current?.beforeTowerEnter();
     this.lastPublished = true;
     this.dispatchEnter();
@@ -533,19 +507,9 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
   private async prepareUserBase(base: string): Promise<void> {
     const repoRoot = resolveTowerRepoRoot(this.sessionCtx.cwd);
     const store = newTowerStore(this.sessionCtx);
+    await store.assertSharedRepoBase(base);
+    // A fresh non-git workspace is bootstrapped before branch probing; branchExists requires a repository.
     await store.ensureRepository(base);
-    if (await store.isInitialized()) {
-      const state = await store.load();
-      if (state.base === base) {
-        await assertLocalBaseBranch(repoRoot, base);
-        return;
-      }
-      if (!(await branchExists(repoRoot, base))) {
-        await this.createBaseBranch(repoRoot, base);
-      }
-      await store.rebase(base);
-      return;
-    }
     if (await branchExists(repoRoot, base)) {
       await store.init(this.sessionCtx.sessionId, base);
       return;
@@ -593,7 +557,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     this.dropInboxWake();
     void this.dispatcher.dispatch(new TowerModeExit({ agentId: this.agentCtx.agentId }));
     this.telemetry.track2('tower_mode_exit', { reason });
-    await this.releaseTowerOwnership();
   }
 
   private dropInboxWake(): void {
@@ -618,29 +581,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     this.autoWakePausedAt = undefined;
     this.clearWakePause();
     this.stopReconcileWatch();
-  }
-
-  private async adoptTowerRoster(): Promise<void> {
-    const store = newTowerStore(this.sessionCtx);
-    try {
-      await store.adopt(this.sessionCtx.sessionId);
-    } catch (error) {
-      throw new TowerProtocolError(
-        `failed to adopt the tower workspace roster: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-
-  private async releaseTowerOwnership(): Promise<void> {
-    const store = newTowerStore(this.sessionCtx);
-    await store.release(this.sessionCtx.sessionId).then(
-      () => undefined,
-      (error: unknown) => {
-        this.log.warn(
-          `failed to release tower workspace ownership: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      },
-    );
   }
 
   get isActive(): boolean {
@@ -672,60 +612,12 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
     }
   }
 
-  private async reconcileForeignTower(): Promise<void> {
-    if (this.agentCtx.agentId !== 'main') return;
-    if (!this.agentState.get(towerKey)) return;
-    const owner = await this.resolveTowerOwner();
-    if (owner === undefined || owner === this.sessionCtx.sessionId) return;
-    if (this.sessions.get(owner) === undefined) {
-      try {
-        await this.adoptTowerRoster();
-      } catch (error) {
-        this.log.warn(
-          `failed to adopt tower workspace roster on restore: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        await this.exit('foreign-reconcile');
-      }
-      return;
-    }
-    void this.exit('foreign-reconcile');
-  }
-
-  private async resolveTowerOwner(): Promise<string | undefined> {
-    const store = newTowerStore(this.sessionCtx);
-    const storeOwner = await store.load().then(
-      (state) => state.sessionId,
-      () => undefined,
-    );
-    return storeOwner ?? this.agentState.get(towerOwnerKey);
-  }
-
-  private async resolveOwnerTitle(ownerHandle: ISessionScopeHandle): Promise<string | undefined> {
-    try {
-      const meta = await ownerHandle.accessor.get(ISessionMetadata).read();
-      return isUntitled(meta.title) ? undefined : meta.title;
-    } catch {
-      return undefined;
-    }
-  }
-
   private async recordTowerAgentDeath(info: AgentTaskInfo): Promise<void> {
     if (info.kind !== 'agent') return;
     if (info.agentId === undefined) return;
     if (info.status === 'completed') return;
     if (!this.isActive) return;
     const store = newTowerStore(this.sessionCtx);
-    const foreignOwner = await this.resolveForeignStoreOwner(store);
-    if (foreignOwner !== undefined) {
-      this.log.info('tower: skipping roster agent death mark — tower store is owned by another session', {
-        event: 'TaskTerminatedNotice',
-        agentId: info.agentId,
-        sessionId: this.sessionCtx.sessionId,
-        owner: foreignOwner,
-        pid: process.pid,
-      });
-      return;
-    }
     this.log.info('tower: marking roster agent died', {
       event: 'TaskTerminatedNotice',
       agentId: info.agentId,
@@ -758,17 +650,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
   private async clearTowerAgentDeath(agentId: string): Promise<void> {
     if (!this.isActive) return;
     const store = newTowerStore(this.sessionCtx);
-    const foreignOwner = await this.resolveForeignStoreOwner(store);
-    if (foreignOwner !== undefined) {
-      this.log.info('tower: skipping roster agent death clear — tower store is owned by another session', {
-        event: 'SubagentStarted',
-        agentId,
-        sessionId: this.sessionCtx.sessionId,
-        owner: foreignOwner,
-        pid: process.pid,
-      });
-      return;
-    }
     this.log.info('tower: clearing roster agent death mark', {
       event: 'SubagentStarted',
       agentId,
@@ -779,14 +660,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
       () => undefined,
       () => undefined,
     );
-  }
-
-  private async resolveForeignStoreOwner(store: TowerStore): Promise<string | undefined> {
-    const owner = await store.load().then(
-      (state) => state.sessionId,
-      () => undefined,
-    );
-    return owner !== undefined && owner !== this.sessionCtx.sessionId ? owner : undefined;
   }
 
   private inboxWakeItems: InboxWakeItem[] = [];
@@ -929,10 +802,6 @@ export class AgentTowerService extends Disposable implements IAgentTowerService 
       const store = newTowerStore(this.sessionCtx);
       const state = await store.load().catch(() => undefined);
       if (state === undefined || !this.mainIdle()) {
-        this.reconcilePending.clear();
-        return;
-      }
-      if (state.sessionId !== undefined && state.sessionId !== this.sessionCtx.sessionId) {
         this.reconcilePending.clear();
         return;
       }

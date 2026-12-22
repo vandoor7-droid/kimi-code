@@ -19,6 +19,7 @@ import {
 } from '../../shared/identity';
 import { resolveDesktopHostIdentity } from '../app/identity';
 import { log } from '../diagnostics/log';
+import { seedSoloBuiltinPlugins } from '../solo-plugins';
 import { logWindowsBashSelection, pruneUnusedWindowsBashRuntimes, resolveWindowsBashEnv } from './windows-bash-runtime';
 import { createDesktopServerLogger } from './server-log';
 import { createDesktopAuthTokenService } from './server-auth';
@@ -54,6 +55,7 @@ export async function startDesktopServer(
   const envProxyInstalled = installGlobalProxyDispatcher();
   const feedbackProxy = envProxyInstalled ? undefined : createDesktopFeedbackProxyResolver();
   const homeDir = resolveKimiHome();
+  await seedSoloBuiltinPlugins(homeDir);
   const host = resolveDesktopHostIdentity(homeDir);
 
   process.env['KIMI_CODE_REGION_MARKER'] = 'off';

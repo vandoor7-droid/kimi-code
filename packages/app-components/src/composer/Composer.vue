@@ -275,45 +275,7 @@ const activeAttachmentEntries = computed(() => {
     .filter((entry): entry is AttachmentEntry => entry !== undefined);
 });
 
-const promptPredictionIdle = computed(() =>
-  client.experimentalFlags.value['prompt_prediction'] === true &&
-  client.promptPredictionHasTurn?.value === true &&
-  props.placeholderText === undefined &&
-  !starting.value &&
-  !isSideChat.value &&
-  !running.value &&
-  !goalMode.value &&
-  !planArmed.value &&
-  !planMode.value &&
-  text.value.trim().length === 0 &&
-  activeAttachmentEntries.value.length === 0
-);
-const promptPredictionSuggestion = computed(() => {
-  const suggestion = client.promptPrediction?.value ?? null;
-  if (!promptPredictionIdle.value || suggestion === null || suggestion.sessionId !== sessionId.value) return undefined;
-  return suggestion;
-});
-const promptPredictionText = computed(() => promptPredictionSuggestion.value?.text);
-const promptPredictionPlaceholderActive = computed(
-  () => !isMobile.value && (promptPredictionIdle.value || promptPredictionText.value !== undefined),
-);
-const promptPredictionPlaceholder = computed(() =>
-  (!isMobile.value ? promptPredictionText.value : undefined) ?? placeholder.value,
-);
-const promptPredictionActionAvailable = computed(() => promptPredictionIdle.value);
-const mobilePredictionDismissedId = ref<string | null>(null);
-const mobilePredictionText = computed(() => {
-  if (!isMobile.value) return undefined;
-  const suggestion = promptPredictionSuggestion.value;
-  if (suggestion === undefined || suggestion.predictionId === mobilePredictionDismissedId.value) return undefined;
-  return suggestion.text;
-});
-const promptPredictionA11yId = useId();
-const promptPredictionA11yText = computed(() => {
-  if (isMobile.value) return '';
-  const prediction = promptPredictionText.value;
-  return prediction === undefined ? '' : t('composer.promptPredictionHint', { prediction });
-});
+
 
 const { text, editorRef, loadForEdit: loadTextForEdit, clearDraft, loadDraftAttachments, saveDraftAttachments, saveDraft, loadRestorableDraftSnapshot, saveDraftSnapshot } = useComposerDraft({
   sessionId: () => scopeId.value,
@@ -323,15 +285,7 @@ const { text, editorRef, loadForEdit: loadTextForEdit, clearDraft, loadDraftAtta
   },
 });
 
-let insertedPromptPredictionRevision: string | undefined;
-watch(promptPredictionSuggestion, (suggestion) => {
-  if (suggestion?.accepted !== true) return;
-  const revision = `${suggestion.predictionId}:${String(suggestion.acceptedRevision)}`;
-  if (insertedPromptPredictionRevision === revision) return;
-  insertedPromptPredictionRevision = revision;
-  loadTextForEdit(suggestion.text);
-  handleInput();
-});
+
 
 const highlightCommands = computed(() => buildSlashItems([], { towerEnabled: towerEnabled.value, extraBuiltins: props.extraBuiltinCommands }));
 
@@ -729,9 +683,7 @@ onMounted(() => {
     );
   });
   watchEffect(() => {
-    editor?.setPlaceholder(commandArgumentPlaceholder.value || promptPredictionPlaceholder.value, {
-      allowWhitespace: commandArgumentPlaceholder.value === '' && promptPredictionPlaceholderActive.value,
-    });
+    editor?.setPlaceholder(commandArgumentPlaceholder.value || placeholder.value);
   });
 
   function restoreSessionState(sid: string | undefined): void {
@@ -815,11 +767,8 @@ onMounted(() => {
     const dom = editor?.dom;
     if (!dom) return;
     dom.setAttribute('aria-label', t('composer.inputLabel'));
-    dom.setAttribute('aria-placeholder', placeholderText(commandArgumentPlaceholder.value || promptPredictionPlaceholder.value));
-    const descriptionIds = [
-      commandArgumentDescription.value ? commandArgumentDescriptionId : '',
-      promptPredictionA11yText.value ? promptPredictionA11yId : '',
-    ].filter((id) => id !== '').join(' ');
+    dom.setAttribute('aria-placeholder', placeholderText(commandArgumentPlaceholder.value || placeholder.value));
+    const descriptionIds = commandArgumentDescription.value ? commandArgumentDescriptionId : '';
     if (descriptionIds) dom.setAttribute('aria-describedby', descriptionIds);
     else dom.removeAttribute('aria-describedby');
     dom.setAttribute('aria-expanded', String(!!menuAriaControls.value));
@@ -1163,7 +1112,6 @@ function handleEditorBlur(): void {
 function handleInput(): void {
   resetHistoryBrowse();
   if (!isSideChat.value) {
-    client.handlePromptPredictionInput();
     updateSlashMenu();
     updateMentionMenu();
   }
@@ -1994,7 +1942,7 @@ function handleSubmit(): void {
     return;
   }
   if (isSessionBoundSubmit(decision) && !passSubmitGate()) return;
-  if (!isSideChat.value) client.handlePromptPredictionSubmit(text.value);
+
   const snapshot = editor?.getSnapshot();
   const restoreEntries = snapshotAttachmentEntries(activeAttachmentEntries.value);
   history.push(decision.historyText, snapshot);
@@ -2111,23 +2059,9 @@ function isComposingKeyEvent(e: KeyboardEvent): boolean {
   return isComposingText || e.isComposing || e.keyCode === 229;
 }
 
-function acceptPromptPrediction(key: 'tab' | 'right'): boolean {
-  if (!promptPredictionActionAvailable.value) return false;
-  const prediction = client.acceptPromptPrediction(key);
-  return prediction !== null || (client.promptPredictionPending?.value ?? null) !== null;
-}
 
-function dismissMobilePrediction(): void {
-  const suggestion = promptPredictionSuggestion.value;
-  if (suggestion !== undefined) mobilePredictionDismissedId.value = suggestion.predictionId;
-}
 
-function applyMobilePrediction(): void {
-  const suggestion = promptPredictionSuggestion.value;
-  if (!isMobile.value || suggestion === undefined) return;
-  mobilePredictionDismissedId.value = suggestion.predictionId;
-  acceptPromptPrediction('tab');
-}
+
 
 function handleKeydown(e: KeyboardEvent): boolean {
   if (isComposingKeyEvent(e)) return false;
@@ -2245,17 +2179,7 @@ function handleKeydown(e: KeyboardEvent): boolean {
     }
   }
 
-  if (
-    (e.key === 'Tab' || e.key === 'ArrowRight') &&
-    !e.shiftKey &&
-    !e.altKey &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    acceptPromptPrediction(e.key === 'Tab' ? 'tab' : 'right')
-  ) {
-    e.preventDefault();
-    return true;
-  }
+
 
   if (e.key === 's' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
     e.preventDefault();
@@ -3368,7 +3292,6 @@ function dismissModelMenu(): void {
   closeDropdown();
 }
 
-const showSignIn = computed(() => gateVerdict.value === 'login');
 const showPickModel = computed(() => gateVerdict.value === 'pick-model');
 const showConfigureModel = computed(() => gateVerdict.value === 'configure-model');
 
@@ -3607,18 +3530,7 @@ watch(() => client.activeSessionId.value, () => { closeDropdown(); closePermDrop
         <Icon name="close" size="sm" />
       </IconButton>
     </div>
-    <button
-      v-if="mobilePredictionText !== undefined"
-      type="button"
-      class="m-pred-chip"
-      :aria-label="t('composer.promptPredictionChipLabel', { prediction: mobilePredictionText })"
-      @mousedown.prevent
-      @click="applyMobilePrediction"
-    >
-      <Icon name="sparkling" size="md" class="m-pred-spark" aria-hidden="true" />
-      <span class="m-pred-text">{{ mobilePredictionText }}</span>
-      <Icon name="key-tab" size="md" class="m-pred-tab" aria-hidden="true" />
-    </button>
+
     <div class="composer-card" :class="{ 'labels-collapsed': toolbarLabelsCollapsed, 'has-media': activeMediaEntries.length > 0 }">
       <ComposerMediaRail
         v-if="activeMediaEntries.length > 0"
@@ -3689,10 +3601,8 @@ watch(() => client.activeSessionId.value, () => { closeDropdown(); closePermDrop
             class="ph"
             :data-empty="text.length === 0"
             :data-wm="workMode ? 'true' : 'false'"
-            @focusin="dismissMobilePrediction"
           ></div>
           <span :id="commandArgumentDescriptionId" class="composer-sr-only" role="status">{{ commandArgumentDescription }}</span>
-          <span :id="promptPredictionA11yId" class="composer-sr-only" role="status">{{ promptPredictionA11yText }}</span>
           <Tooltip :text="expanded ? t('composer.collapseTitle') : t('composer.expandTitle')">
           <button
             v-if="expanded || isGrown"
@@ -3874,7 +3784,7 @@ watch(() => client.activeSessionId.value, () => { closeDropdown(); closePermDrop
             </template>
           </button>
           </Tooltip>
-          <Tooltip v-else-if="status && !isSideChat && (gateVerdict === 'ok' || (gateVerdict === 'upgrade' && currentModel))" :text="modelPillCollapsed ? modelIconLabel : null">
+          <Tooltip v-else-if="status && !isSideChat && gateVerdict === 'ok'" :text="modelPillCollapsed ? modelIconLabel : null">
           <button
             ref="modelPillRef"
             type="button"
@@ -3893,7 +3803,7 @@ watch(() => client.activeSessionId.value, () => { closeDropdown(); closePermDrop
             </template>
           </button>
           </Tooltip>
-          <Tooltip v-else-if="status && !isSideChat && (showPickModel || (gateVerdict === 'upgrade' && !currentModel))" :text="modelPillCollapsed ? t('login.pickModelAction') : null">
+          <Tooltip v-else-if="status && !isSideChat && showPickModel" :text="modelPillCollapsed ? t('login.pickModelAction') : null">
           <button
             ref="modelPillRef"
             type="button"
@@ -3924,25 +3834,6 @@ watch(() => client.activeSessionId.value, () => { closeDropdown(); closePermDrop
             <template v-else>
               <Icon name="bolt" size="sm" />
               <span ref="mpNameRef" class="mp-name">{{ t('login.configureModelsAction') }}</span>
-            </template>
-          </button>
-          </Tooltip>
-          <!-- Signed out / no models — the pill slot becomes the sign-in entry
-               (deep-links into the settings account tab). It plays the model
-               pill's role in the collapse: its name is the same valve, and it
-               sheds to its bare icon (then yields entirely) on the same stages. -->
-          <Tooltip v-else-if="status && !isSideChat && showSignIn" :text="modelPillCollapsed ? t('login.action') : null">
-          <button
-            type="button"
-            class="model-pill login-pill"
-            :class="{ 'icon-only': modelPillCollapsed, 'model-gone': modelPillGone }"
-            :aria-label="modelPillCollapsed ? t('login.action') : undefined"
-            @click.stop="emit('login')"
-          >
-            <Icon v-if="modelPillCollapsed" name="log-in" size="md" />
-            <template v-else>
-              <Icon name="log-in" size="sm" />
-              <span ref="mpNameRef" class="mp-name">{{ t('login.action') }}</span>
             </template>
           </button>
           </Tooltip>
@@ -4208,46 +4099,7 @@ watch(() => client.activeSessionId.value, () => { closeDropdown(); closePermDrop
   padding: var(--space-4) var(--space-6);
 }
 
-.m-pred-chip {
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 0 var(--space-2) auto;
-  padding: var(--space-2) var(--space-3);
-  gap: var(--space-2);
-  font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  line-height: 20px;
-  color: var(--color-text);
-  background: var(--color-surface-raised);
-  border: var(--p-hairline) solid var(--color-line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
-  text-align: left;
-  cursor: pointer;
-  user-select: none;
-}
-.m-pred-chip:active {
-  background: var(--color-surface);
-}
-.m-pred-spark {
-  flex: none;
-  color: var(--color-accent);
-}
-.m-pred-text {
-  flex: 0 1 auto;
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: break-word;
-}
-.m-pred-tab {
-  flex: none;
-  color: var(--color-text-muted);
-}
+
 .composer-tip {
   display: flex;
   align-items: center;

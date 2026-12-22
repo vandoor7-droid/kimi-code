@@ -1,0 +1,15 @@
+{
+  "displayName": "PDF",
+  "shortDescription": "PDF document tool",
+  "longDescription": "Ideal for papers and reports — formulas, charts, citations, and more.",
+  "developerName": "陈映江",
+  "tryPrompts": [
+    "Create a research report with equations and references"
+  ],
+  "skillOverrides": {
+    "kimi-pdf": {
+      "displayName": "PDF Creation & Processing",
+      "description": "Creates papers and reports with formulas and charts, and extracts, merges, or fills PDF forms."
+    }
+  }
+}
