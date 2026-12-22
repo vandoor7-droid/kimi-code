@@ -1,5 +1,5 @@
 
-import { app, nativeTheme } from 'electron';
+import { nativeTheme } from 'electron';
 
 export function dataUrl(html: string): string {
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
@@ -110,11 +110,7 @@ const ACTION_STRINGS: Record<ScreenLocale, Record<ScreenAction, string>> = {
 };
 
 export function screenLocale(): ScreenLocale {
-  try {
-    return app.getLocale().toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  } catch {
-    return 'en';
-  }
+  return 'zh';
 }
 
 function prefersDark(): boolean {

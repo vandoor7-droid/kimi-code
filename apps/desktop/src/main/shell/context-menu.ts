@@ -1,4 +1,4 @@
-import { app, BaseWindow, clipboard, Menu } from 'electron';
+import { BaseWindow, clipboard, Menu } from 'electron';
 import type { MenuItemConstructorOptions, WebContents } from 'electron';
 
 import { IPC } from '../ipc/ipc-channels';
@@ -60,22 +60,11 @@ const CONTEXT_MENU_STRINGS: Record<TrayLocale, ContextMenuStrings> = {
   },
 };
 
-let contextMenuLocale: TrayLocale | null = null;
-
 export function effectiveContextMenuLocale(): TrayLocale {
-  if (contextMenuLocale !== null) {
-    return contextMenuLocale;
-  }
-  try {
-    return app.getLocale().toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  } catch {
-    return 'en';
-  }
+  return 'zh';
 }
 
-export function setContextMenuLocale(locale: TrayLocale): void {
-  contextMenuLocale = locale;
-}
+export function setContextMenuLocale(_locale: TrayLocale): void {}
 
 const SELECTION_PREVIEW_MAX = 48;
 

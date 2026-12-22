@@ -20,8 +20,7 @@ import { asBrowserAnnotationPickRequest } from '../../../shared/browser-annotati
 import { collectBrowserAnnotationAssets, completeBrowserAnnotationCapture, cancelBrowserAnnotationPick, hideBrowserAnnotation, pickBrowserAnnotation, readBrowserAnnotationAsset, showBrowserAnnotation } from '../../browser/browser-annotations';
 import { getMainWindow, sendToRenderer } from '../../window/window-registry';
 import { getTerminalManager } from '../../terminal/manager';
-import { effectiveContextMenuLocale } from '../../shell/context-menu';
-import { browserEn, browserZh } from '@moonshot-ai/app-i18n/browser';
+import { browserZh } from '@moonshot-ai/app-i18n/browser';
 import { setBrowserAgentControl, setBrowserSubagentControl } from '../../browser/browser-agent-control';
 import { log } from '../../diagnostics/log';
 import { trackDesktopEvent } from '../../diagnostics/track';
@@ -427,7 +426,7 @@ export function registerBrowserIpc(): void {
         if (host === null || host.isDestroyed()) return options.cancelId ?? -1;
         return (await dialog.showMessageBox(host, options)).response;
       },
-      strings: () => (effectiveContextMenuLocale() === 'zh' ? browserZh : browserEn).downloads,
+      strings: () => (browserZh).downloads,
     });
   });
   ipcMain.handle(IPC.browserRemoveDownload, (event, id: unknown) => {

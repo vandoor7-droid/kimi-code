@@ -6,9 +6,7 @@ import type { AppSession } from '../../api/types';
 import { serverEndpointLabel } from '../../api/config';
 import { useDialogFocus } from '@moonshot-ai/app-components';
 import { useConfirmDialog, useWorkspaceViews } from '@moonshot-ai/app-client/composables';
-import LanguageSwitcher from './LanguageSwitcher.vue';
-import { BrowserTabTitleSetting, FontSettingsPage, FontSettingsRow, GlobalAgentsMdSetting, useSettingsSubpage } from '@moonshot-ai/app-components';
-import type { FontTarget } from '@moonshot-ai/app-core/composables';
+import { BrowserTabTitleSetting, GlobalAgentsMdSetting } from '@moonshot-ai/app-components';
 import ShortcutsPanel from './ShortcutsPanel.vue';
 import type { ShortcutActionId } from '../../../shared/action-ids';
 import { usePlugins } from '@moonshot-ai/app-client/composables';
@@ -699,10 +697,7 @@ async function requestClose(): Promise<void> {
 }
 
 const bodyRef = ref<HTMLElement | null>(null);
-const fontPage = useSettingsSubpage<FontTarget>(() => bodyRef.value);
-const fontPageTarget = fontPage.page;
 watch(activeTab, () => {
-  fontPage.reset();
   globalAgentsMdSettingRef.value?.reset();
 });
 
@@ -821,7 +816,7 @@ defineExpose({ confirmDiscard });
 </script>
 
 <template>
-  <Dialog :open="true" :close-on-esc="false" forward-esc :aria-label="t('settings.title')" size="xl" height="fixed" :panel-class="'settings-dialog'" :panel-style="fontPage.fitHeight.value === null ? undefined : { height: `${fontPage.fitHeight.value}px` }" :padded="false" level="grouped" @close="requestClose">
+  <Dialog :open="true" :close-on-esc="false" forward-esc :aria-label="t('settings.title')" size="xl" height="fixed" :panel-class="'settings-dialog'" :padded="false" level="grouped" @close="requestClose">
     <div ref="dialogRef" class="sd">
       <nav class="settings-tabs" role="tablist" :aria-label="t('settings.title')">
         <header class="settings-tabs-header">
@@ -852,8 +847,7 @@ defineExpose({ confirmDiscard });
         </header>
         <div ref="bodyRef" class="body" :class="{ scrolling: bodyScrolling }" @scroll="onBodyScroll">
         <section v-show="activeTab === 'general'" class="panel">
-          <FontSettingsPage v-if="fontPageTarget" :key="fontPageTarget" :target="fontPageTarget" @back="fontPage.back()" />
-          <div v-show="!fontPageTarget" class="panel-sections">
+          <div class="panel-sections">
           <section class="sec">
             <h3 class="sec-title">{{ t('settings.appearance') }}</h3>
             <div class="settings-group">
@@ -871,13 +865,6 @@ defineExpose({ confirmDiscard });
                 ]"
                 @update:model-value="onColorScheme($event as ColorScheme)"
               />
-            </div>
-            <div class="row language-row">
-              <span class="rlabel">
-                {{ t('sidebar.language') }}
-                <span class="hint">{{ t('settings.languageHint') }}</span>
-              </span>
-              <LanguageSwitcher />
             </div>
             <BrowserTabTitleSetting v-if="!desktopBridge" source-panel="settings" />
             <label v-if="isMacosDesktop" class="row">
@@ -932,10 +919,6 @@ defineExpose({ confirmDiscard });
                 @update:model-value="onFontScale($event as FontScale)"
               />
             </div>
-            <FontSettingsRow target="ui" @open="fontPage.open" />
-            <FontSettingsRow target="transcript" @open="fontPage.open" />
-            <FontSettingsRow target="code" @open="fontPage.open" />
-            <FontSettingsRow v-if="desktopBridge" target="terminal" @open="fontPage.open" />
             </div>
           </section>
 

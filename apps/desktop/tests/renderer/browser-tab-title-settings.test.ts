@@ -111,7 +111,7 @@ describe('BrowserTabTitleSetting placement and interactions', () => {
     expect(setting.querySelectorAll('.bt-preview-tab')).toHaveLength(1);
     const previewText = () =>
       setting.querySelector<HTMLElement>('.bt-preview-title')?.textContent?.trim();
-    expect(previewText()).toBe('kimi-code-app · Fix the flaky login test');
+    expect(previewText()).toBe('kimi-code-app · 修复不稳定的登录测试');
 
     const chips = () => [...setting.querySelectorAll<HTMLButtonElement>('.bt-chip')];
     expect(chips().map((c) => c.dataset['reorderId'])).toEqual(['workspace', 'session']);
@@ -119,12 +119,12 @@ describe('BrowserTabTitleSetting placement and interactions', () => {
     chips()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await flush();
     expect(chips().map((c) => c.dataset['reorderId'])).toEqual(['session', 'workspace']);
-    expect(previewText()).toBe('Fix the flaky login test · kimi-code-app');
+    expect(previewText()).toBe('修复不稳定的登录测试 · kimi-code-app');
 
     chips()[1]!.click();
     await flush();
     expect(chips()[1]!.getAttribute('aria-checked')).toBe('false');
-    expect(previewText()).toBe('Fix the flaky login test');
+    expect(previewText()).toBe('修复不稳定的登录测试');
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.browserTabTitle)!)).toEqual([
       { id: 'session', enabled: true },
       { id: 'workspace', enabled: false },

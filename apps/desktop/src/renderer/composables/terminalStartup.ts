@@ -1,11 +1,11 @@
-import { computed, nextTick, shallowReactive, watchEffect, type Ref } from 'vue';
-import { effectiveFontPrefs, quoteFontFamily, useFontPrefs, useIsDark } from '@moonshot-ai/app-core/composables';
+import { nextTick, shallowReactive, watchEffect, type Ref } from 'vue';
+import { useIsDark } from '@moonshot-ai/app-core/composables';
 import { readTerminalTheme, TERMINAL_MINIMUM_CONTRAST_RATIO } from '@moonshot-ai/app-ui';
 import type { TerminalInstance } from './terminalInstances';
 import { useTerminalScreenReader } from './useTerminalScreenReader';
 
 const TERMINAL_FONT =
-  'ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "Symbols Nerd Font Mono", "MesloLGS NF", "MesloLGS Nerd Font Mono", "JetBrainsMono Nerd Font Mono", "Hack Nerd Font Mono", "FiraCode Nerd Font Mono", monospace';
+  'ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace';
 
 function tokenPx(name: string, fallback: number): number {
   if (typeof document === 'undefined') return fallback;
@@ -19,19 +19,15 @@ function tokenPx(name: string, fallback: number): number {
 }
 
 export function terminalFonts() {
-  const { fontPrefs } = useFontPrefs();
-  const terminalPrefs = computed(() => effectiveFontPrefs(fontPrefs.value, 'terminal'));
   function terminalFontFamily(): string {
-    const families = terminalPrefs.value.families;
-    if (families.length === 0) return TERMINAL_FONT;
-    return `${families.map(quoteFontFamily).join(', ')}, ${TERMINAL_FONT}`;
+    return TERMINAL_FONT;
   }
 
   function terminalFontSize(): number {
-    return terminalPrefs.value.size ?? tokenPx('--md-b2', 13);
+    return tokenPx('--md-b2', 13);
   }
 
-  return { terminalPrefs, terminalFontFamily, terminalFontSize };
+  return { terminalFontFamily, terminalFontSize };
 }
 
 export async function loadTerminal() {

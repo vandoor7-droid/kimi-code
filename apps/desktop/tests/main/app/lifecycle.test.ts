@@ -859,7 +859,7 @@ describe('app startup telemetry', () => {
     expect(mocks.connect).toHaveBeenCalledWith(win);
     expect(mocks.showStartupScreen.mock.invocationCallOrder[0]).toBeLessThan(mocks.connect.mock.invocationCallOrder[0]!);
     runScreenAction('export-diagnostics', win);
-    expect(mocks.exportDiagnostics).toHaveBeenCalledWith('en');
+    expect(mocks.exportDiagnostics).toHaveBeenCalledWith('zh');
     runScreenAction('open-logs-folder', win);
     expect(mocks.openLogsFolder).toHaveBeenCalledOnce();
     runScreenAction('restart-app', win);

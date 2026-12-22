@@ -15,7 +15,6 @@ import {
   usagePercent,
 } from '@moonshot-ai/app-core/lib';
 import { BottomSheet, BrowserTabTitleSetting, KimiCodeWordmark, ProvidersPanel } from '@moonshot-ai/app-components';
-import LanguageSwitcher from '../settings/LanguageSwitcher.vue';
 import PlanUsageCard from '../settings/PlanUsageCard.vue';
 import { Avatar, Button, Icon, Spinner, Switch } from '@moonshot-ai/app-ui';
 
@@ -295,12 +294,6 @@ function onLogout(): void {
             <span class="pref-line-val">{{ themeLabel }}</span>
             <Icon class="pref-chev" name="chevron-right" size="sm" aria-hidden="true" />
           </button>
-          <div class="pref-inset-sep" />
-
-          <div class="pref-line pref-lang-line">
-            <span class="pref-line-label">{{ t('sidebar.language') }}</span>
-            <LanguageSwitcher size="sm" panel="mobile_settings" />
-          </div>
         </div>
 
         <div class="pref-card">
@@ -635,10 +628,6 @@ function onLogout(): void {
   color: var(--color-text-muted);
   flex: none;
 }
-.pref-lang-line {
-  justify-content: space-between;
-}
-
 .pref-sub {
   padding-bottom: var(--space-4);
 }

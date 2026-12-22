@@ -298,7 +298,7 @@ describe('tray telemetry', () => {
         items: [{ sessionId: 's1', title: 'Fix tests', unread: true, approvals: 0, questions: 0 }],
       }),
     );
-    clickItem(lastTemplate().find((item) => item.label === 'Fix tests · Unread'));
+    clickItem(lastTemplate().find((item) => item.label === 'Fix tests · 未读'));
     expect(actions.openSession).toHaveBeenCalledWith('s1');
     expect(mocks.trackDesktopEvent).toHaveBeenCalledWith('tray_action', {
       action: 'open-session',
@@ -379,13 +379,13 @@ describe('tray telemetry', () => {
     createTray(actions);
     setTrayAttention(attention({ unread: 2, approvals: 1 }));
     const template = lastTemplate();
-    clickItem(template.find((item) => item.label === 'Open Kimi Code'));
+    clickItem(template.find((item) => item.label === '打开 Kimi Code'));
     expect(actions.showMainWindow).toHaveBeenCalledOnce();
     expect(mocks.trackDesktopEvent).toHaveBeenCalledWith('tray_action', {
       action: 'show-window',
       pending_count: 3,
     });
-    clickItem(template.find((item) => item.label === 'Quit'));
+    clickItem(template.find((item) => item.label === '退出'));
     expect(actions.quit).toHaveBeenCalledOnce();
     expect(mocks.trackDesktopEvent).toHaveBeenCalledWith('tray_action', {
       action: 'quit',
@@ -437,10 +437,11 @@ describe('tray telemetry', () => {
   });
 
   it('reports a zero pending count when nothing needs attention', async () => {
-    const { createTray } = await importTray();
+    const { createTray, setTrayLocale } = await importTray();
     const actions = fakeActions();
     createTray(actions);
-    clickItem(lastTemplate().find((item) => item.label === 'Open Kimi Code'));
+    setTrayLocale('zh');
+    clickItem(lastTemplate().find((item) => item.label === '打开 Kimi Code'));
     expect(mocks.trackDesktopEvent).toHaveBeenCalledWith('tray_action', {
       action: 'show-window',
       pending_count: 0,

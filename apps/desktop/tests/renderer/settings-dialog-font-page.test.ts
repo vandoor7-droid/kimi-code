@@ -25,7 +25,7 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 4; i++) await nextTick();
 }
 
-it('grows the real Settings dialog to fit a font page and handles Escape from its focused back button', async () => {
+it('offers no font family or language selectors in General settings', async () => {
   const { IconResolverKey } = await import('@moonshot-ai/app-ui');
   const { KimiI18nKey } = await import('@moonshot-ai/app-i18n');
   const { initClientApi, setKimiClientDeps, startKimiClient } = await import('@moonshot-ai/app-client/client');
@@ -53,32 +53,13 @@ it('grows the real Settings dialog to fit a font page and handles Escape from it
   app.provide(IconResolverKey, () => defineComponent({ render: () => h('svg') }));
   app.mount(host);
   await flush();
-  const dialog = () => document.querySelector<HTMLElement>('.ui-dialog')!;
-  const body = dialog().querySelector<HTMLElement>('.body')!;
-  dialog().getBoundingClientRect = () => ({ height: 680 }) as DOMRect;
-  Object.defineProperty(body, 'clientHeight', { configurable: true, get: () => 620 });
-  Object.defineProperty(body, 'scrollHeight', {
-    configurable: true,
-    get: () => (document.querySelector('.settings-subpage') ? 900 : 620),
-  });
-  expect(dialog().classList.contains('settings-dialog')).toBe(true);
-  expect(dialog().style.height).toBe('');
-  document.querySelector<HTMLButtonElement>('[data-settings-subpage-origin="transcript"]')!.click();
-  await flush();
-  expect(document.querySelector('.settings-subpage')).not.toBeNull();
-  const back = document.querySelector<HTMLButtonElement>('.settings-subpage-back')!;
-  expect(back.closest('.settings-region-header')).not.toBeNull();
-  expect(document.querySelector('.settings-subpage')?.contains(back)).toBe(false);
-  expect(document.querySelectorAll('.settings-subpage-back')).toHaveLength(1);
-  expect(back.textContent).toContain('Typefaces and Fonts');
-  await vi.waitFor(() => expect(dialog().style.height).toBe('960px'));
-  expect(document.activeElement).toBe(back);
-  const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-  back.dispatchEvent(event);
-  await flush();
-  expect(event.defaultPrevented).toBe(true);
-  expect(document.querySelector('.settings-subpage')).toBeNull();
-  expect(dialog().style.height).toBe('');
+  const text = document.body.textContent ?? '';
+  expect(text).toContain('字体大小');
+  expect(text).not.toContain('Typefaces and Fonts');
+  for (const target of ['ui', 'transcript', 'code', 'terminal']) {
+    expect(document.querySelector(`[data-settings-subpage-origin="${target}"]`)).toBeNull();
+  }
+  expect(document.querySelector('.language-row')).toBeNull();
 }, 60_000);
 
 it('opens Agent & Sessions on initialTab="agent", scrolls to and highlights running send mode, and switches between Steer and Queue', async () => {
@@ -121,7 +102,7 @@ it('opens Agent & Sessions on initialTab="agent", scrolls to and highlights runn
   app.mount(host);
   await flush();
 
-  const control = document.querySelector<HTMLElement>('[aria-label="Send while running"]')!;
+  const control = document.querySelector<HTMLElement>('[aria-label="运行中发送消息"]')!;
   expect(control).not.toBeNull();
   const row = control.closest<HTMLElement>('.row')!;
   expect(row.getAttribute('data-setting-highlighted')).toBe('true');
@@ -130,7 +111,7 @@ it('opens Agent & Sessions on initialTab="agent", scrolls to and highlights runn
   expect(scrollIntoView.mock.contexts).toContain(row);
 
   const tabs = [...control.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Steer', 'Queue']);
+  expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['立即插入', '加入队列']);
   expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
 
   tabs[1]!.click();
@@ -141,7 +122,7 @@ it('opens Agent & Sessions on initialTab="agent", scrolls to and highlights runn
   expect(localStorage.getItem('kimi-web.running-send-mode')).toBe('queue');
 
   const generalTab = [...document.querySelectorAll<HTMLButtonElement>('.settings-tab-list [role="tab"]')].find(
-    (tab) => tab.textContent?.includes('General'),
+    (tab) => tab.textContent?.includes('通用'),
   )!;
   generalTab.click();
   await flush();

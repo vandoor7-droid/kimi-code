@@ -247,11 +247,7 @@ const TRAY_STRINGS: Record<TrayLocale, TrayStrings> = {
 };
 
 function osTrayLocale(): TrayLocale {
-  try {
-    return app.getLocale().toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  } catch {
-    return 'en';
-  }
+  return 'zh';
 }
 
 let trayLocale: TrayLocale | null = null;

@@ -214,14 +214,7 @@ const HELP_MENU_REGION_BUDGET_MS = 2_000;
 let menuLocale: TrayLocale | null = null;
 
 function effectiveMenuLocale(): TrayLocale {
-  if (menuLocale !== null) {
-    return menuLocale;
-  }
-  try {
-    return app.getLocale().toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  } catch {
-    return 'en';
-  }
+  return menuLocale ?? 'zh';
 }
 
 const MENU_SHORTCUT_DEFAULTS: Record<string, string | null> = {

@@ -1,4 +1,4 @@
-import { app, dialog } from 'electron';
+import { dialog } from 'electron';
 import type { BaseWindow, MessageBoxOptions } from 'electron';
 
 import { embeddedServerOrigin } from '../server/connect';
@@ -94,12 +94,7 @@ export function setQuitConfirmLocale(locale: TrayLocale | null): void {
 }
 
 function effectiveQuitConfirmLocale(): TrayLocale {
-  if (quitConfirmLocale !== null) return quitConfirmLocale;
-  try {
-    return app.getLocale().toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  } catch {
-    return 'en';
-  }
+  return quitConfirmLocale ?? 'zh';
 }
 
 export function quitConfirmStrings(locale: TrayLocale): QuitConfirmStrings {

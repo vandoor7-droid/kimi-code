@@ -37,16 +37,7 @@ const hostRef = ref<HTMLElement | null>(null);
 const tabId = toRef(props, 'tabId');
 const store = useNativeTerminal();
 const isDark = useIsDark();
-const { terminalPrefs, terminalFontFamily, terminalFontSize } = terminalFonts();
-
-function applyTerminalFontPrefs(): void {
-  if (!term) return;
-  term.options.fontFamily = terminalFontFamily();
-  term.options.fontSize = terminalFontSize();
-  scheduleFit();
-}
-
-watch(terminalPrefs, applyTerminalFontPrefs);
+const { terminalFontSize } = terminalFonts();
 const { terminalScreenReader } = useTerminalScreenReader();
 
 let term: XTerm | null = null;
@@ -165,7 +156,6 @@ function bindInstance(instance: TerminalInstance): void {
   if (typeof MutationObserver !== 'undefined') {
     fontScaleObserver = new MutationObserver(() => {
       if (!term) return;
-      if (terminalPrefs.value.size !== null) return;
       const px = terminalFontSize();
       if (px === term.options.fontSize) return;
       term.options.fontSize = px;

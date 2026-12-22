@@ -1252,10 +1252,9 @@ describe('native browser IPC', () => {
     mocks.showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false });
     await expect(deps.showMessageBox({ cancelId: 1 })).resolves.toBe(1);
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(host, { cancelId: 1 });
-    expect(deps.strings().openDialog.open).toBe('Open');
+    expect(deps.strings().openDialog.open).toBe('打开');
     mocks.contextMenuLocale = 'zh';
     expect(deps.strings().openDialog.open).toBe('打开');
-    mocks.contextMenuLocale = 'en';
     mocks.getMainWindow.mockReturnValue(null);
     await expect(deps.showMessageBox({ cancelId: 1 })).resolves.toBe(1);
     expect(mocks.showMessageBox).toHaveBeenCalledOnce();

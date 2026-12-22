@@ -801,8 +801,8 @@ describe('window lifecycle telemetry', () => {
     const contents = (lastWindow() as unknown as { webContents: StartupContents }).webContents;
     const [url] = contents.loadURL.mock.calls[0] as [string];
     expect(url.startsWith('data:text/html')).toBe(true);
-    expect(decodeURIComponent(url)).toContain('<h1>Starting Kimi Code…</h1>');
-    expect(decodeURIComponent(url)).toContain('<p id="stage">Preparing the environment</p>');
+    expect(decodeURIComponent(url)).toContain('<h1>正在启动 Kimi Code…</h1>');
+    expect(decodeURIComponent(url)).toContain('<p id="stage">正在准备运行环境</p>');
     expect(contents.loadURL.mock.invocationCallOrder[0]).toBeLessThan(mocks.connect.mock.invocationCallOrder[0]!);
   });
 
@@ -820,7 +820,7 @@ describe('window lifecycle telemetry', () => {
     contents.getURL = () => startupUrl;
     step('server-start');
     step('server-start');
-    expect(executeJavaScript.mock.calls).toEqual([['window.__kimiStartupStage?.("Starting the local server")']]);
+    expect(executeJavaScript.mock.calls).toEqual([['window.__kimiStartupStage?.("正在启动本地服务")']]);
 
     contents.getURL = () => 'app://renderer/index.html';
     step('load-url');
@@ -844,7 +844,7 @@ describe('window lifecycle telemetry', () => {
     expect(mocks.startupListeners).toHaveLength(1);
     contents.emit('did-finish-load');
     expect(executeJavaScript.mock.calls.filter(([code]) => String(code).includes('__kimiStartupStage'))).toEqual([
-      ['window.__kimiStartupStage?.("Preparing the environment")'],
+      ['window.__kimiStartupStage?.("正在准备运行环境")'],
     ]);
 
     win.emit('closed');

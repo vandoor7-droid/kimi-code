@@ -488,7 +488,7 @@ html[data-color-scheme="dark"] {
     "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
     "WenQuanYi Micro Hei", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
     "Segoe UI Symbol", "Noto Color Emoji";
-  --font-ui: var(--user-font-ui, -apple-system), var(--font-ui-system);
+  --font-ui: var(--font-ui-system);
   --font-kbd: var(--font-ui);
   /* Kbd keycap geometry — single source for the Kbd
      primitive and every hand-rolled keycap (e.g. the composer's rich sibling
@@ -499,12 +499,12 @@ html[data-color-scheme="dark"] {
   --kbd-font-size: 12px;
   --font-mono-system: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono",
     Consolas, monospace;
-  --font-mono: var(--user-font-mono, ui-monospace), var(--font-mono-system);
-  --font-terminal: var(--user-font-terminal, ui-monospace), var(--font-mono-system);
+  --font-mono: var(--font-mono-system);
+  --font-terminal: var(--font-mono-system);
   --p-font-preview-height: 140px;
   --terminal-line-height: 1.1;
   --terminal-font-size: var(--user-terminal-size, var(--md-b2));
-  --font-transcript: var(--user-font-transcript, -apple-system), var(--font-ui-system);
+  --font-transcript: var(--font-ui-system);
 
   /* -- type scale (6 levels) -------------------------------------------------
      Legacy ramp, aliased into the font-scale tokens below so every existing

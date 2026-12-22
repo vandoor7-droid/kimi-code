@@ -59,14 +59,14 @@ describe('startup screen', () => {
     expect(html).not.toContain('<img');
   });
 
-  it('shows the app icon when one is available and follows an English locale', () => {
+  it('shows the app icon and stays Chinese even when the system locale is English', () => {
     mocks.locale = 'en-US';
     const html = startupHtml({ icon: 'data:image/png;base64,AAAA', stage: 'preparing', slowAfterMs: 10_000 });
     expect(html).toContain('<img class="icon" src="data:image/png;base64,AAAA" alt="">');
-    expect(html).toContain('<h1>Starting Kimi Code…</h1>');
-    expect(html).toContain('<p id="stage">Preparing the environment</p>');
-    expect(html).toContain('>Export diagnostics</a>');
-    expect(errorHtml('x', ['/logs'])).toContain('<p>Logs folder: <code>/logs</code></p>');
+    expect(html).toContain('<h1>正在启动 Kimi Code…</h1>');
+    expect(html).toContain('<p id="stage">正在准备运行环境</p>');
+    expect(html).toContain('>导出诊断信息</a>');
+    expect(errorHtml('x', ['/logs'])).toContain('<p>日志目录：<code>/logs</code></p>');
   });
 
   it('maps startup steps to the stage shown on screen', () => {

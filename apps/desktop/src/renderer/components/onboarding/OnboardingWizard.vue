@@ -3,13 +3,12 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAppearance, type ColorScheme } from '@moonshot-ai/app-core/composables';
 import { Button, Link } from '@moonshot-ai/app-ui';
-import { availableLocales, setLocale, type LocaleCode } from '../../i18n';
 import { type OAuthLoginFlowCallbacks, type OAuthRegion } from '@moonshot-ai/app-client/composables';
 import { track } from '../../lib/track';
 import BrandLogo from './BrandLogo.vue';
 import OnboardingLoginStep from './OnboardingLoginStep.vue';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const props = defineProps<{
   signedIn: boolean;
@@ -98,10 +97,6 @@ function onAddProvider(): void {
   emit('addProvider');
 }
 
-function chooseLocale(code: LocaleCode): void {
-  if (locale.value !== code) setLocale(code);
-}
-
 const { colorScheme, setColorScheme } = useAppearance();
 const themeOptions: ReadonlyArray<{ value: ColorScheme; labelKey: string }> = [
   { value: 'system', labelKey: 'theme.system' },
@@ -123,23 +118,6 @@ function onLoginSuccess(): void {
         <BrandLogo :size="72" />
         <h1 class="wiz-title">{{ t('onboarding.welcome.title') }}</h1>
         <p class="wiz-sub">{{ t('onboarding.welcome.subtitle') }}</p>
-
-        <div class="pref-group">
-          <div class="pref-label">{{ t('onboarding.welcome.languageLabel') }}</div>
-          <div class="lang-cards">
-            <button
-              v-for="l in availableLocales"
-              :key="l.code"
-              class="opt-card lang-card"
-              :class="{ selected: locale === l.code }"
-              type="button"
-              @click="chooseLocale(l.code)"
-            >
-              <span class="opt-radio" :class="{ on: locale === l.code }" />
-              <span class="opt-label">{{ l.label }}</span>
-            </button>
-          </div>
-        </div>
 
         <div class="pref-group">
           <div class="pref-label">{{ t('onboarding.welcome.themeLabel') }}</div>
@@ -319,43 +297,6 @@ function onLoginSuccess(): void {
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
   color: var(--color-text);
-}
-
-.lang-cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-3);
-  width: 100%;
-}
-.lang-card {
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-.opt-radio {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius-full);
-  border: var(--p-hairline) solid var(--color-line-strong);
-  background: var(--color-surface-raised);
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: border-color var(--duration-fast) var(--ease-out);
-}
-.opt-radio::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: transparent;
-  transition: background var(--duration-fast) var(--ease-out);
-}
-.opt-radio.on {
-  border-color: var(--color-accent);
-}
-.opt-radio.on::after {
-  background: var(--color-accent);
 }
 
 .theme-cards {

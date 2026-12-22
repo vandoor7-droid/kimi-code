@@ -76,10 +76,10 @@ describe('showFailureDialog', () => {
     showFailureDialog(zh, en, url);
     expect(mocks.showMessageBox).toHaveBeenCalledWith({
       type: 'warning',
-      title: en.title,
-      message: en.title,
-      detail: en.detail,
-      buttons: [en.ok, en.copyLink],
+      title: zh.title,
+      message: zh.title,
+      detail: zh.detail,
+      buttons: [zh.ok, zh.copyLink],
       defaultId: 0,
       noLink: true,
     });

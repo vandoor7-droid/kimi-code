@@ -284,7 +284,7 @@ describe('createTrayLocaleSync', () => {
     expect(() => stop()).not.toThrow();
   });
 
-  it('pushes the mapped locale immediately and on change', async () => {
+  it('pushes Chinese immediately and ignores later locale changes', async () => {
     const locale = ref('zh');
     const bridge = { setLocale: vi.fn() };
     const stop = createTrayLocaleSync(bridge, locale);
@@ -293,11 +293,11 @@ describe('createTrayLocaleSync', () => {
 
     locale.value = 'en';
     await nextTick();
-    expect(bridge.setLocale).toHaveBeenLastCalledWith('en');
+    expect(bridge.setLocale).toHaveBeenLastCalledWith('zh');
 
     locale.value = 'fr';
     await nextTick();
-    expect(bridge.setLocale).toHaveBeenLastCalledWith('en');
+    expect(bridge.setLocale).toHaveBeenLastCalledWith('zh');
 
     stop();
     locale.value = 'zh';

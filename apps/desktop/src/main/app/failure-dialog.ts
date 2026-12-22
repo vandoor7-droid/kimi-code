@@ -1,7 +1,6 @@
-import { app, clipboard, dialog } from 'electron';
+import { clipboard, dialog } from 'electron';
 import type { DesktopFailureKind } from '../../shared/failure-feedback';
 import { log } from '../diagnostics/log';
-import { getRuntimeLocale } from '../diagnostics/track';
 
 interface FailureDialogCopy {
   title: string;
@@ -26,10 +25,9 @@ export function showFailureFeedback(kind: DesktopFailureKind, zh: FailureDialogC
   showFailureDialog(zh, en, url);
 }
 
-export function showFailureDialog(zh: FailureDialogCopy, en: FailureDialogCopy, url?: string): void {
+export function showFailureDialog(zh: FailureDialogCopy, _en: FailureDialogCopy, url?: string): void {
   try {
-    const runtimeLocale = getRuntimeLocale();
-    const copy = runtimeLocale === 'zh' ? zh : runtimeLocale === 'en' ? en : app.getLocale().toLowerCase().startsWith('zh') ? zh : en;
+    const copy = zh;
     const copyLink = url !== undefined && copy.copyLink !== undefined ? { label: copy.copyLink, url } : undefined;
     void dialog.showMessageBox({
       type: 'warning',

@@ -36,8 +36,8 @@ import {
   type BrowserDeviceProfile,
   type BrowserDeviceState,
 } from '../../shared/browser-device';
-import { browserEn, browserZh } from '@moonshot-ai/app-i18n/browser';
-import { effectiveContextMenuLocale, installBrowserContextMenu } from '../shell/context-menu';
+import { browserZh } from '@moonshot-ai/app-i18n/browser';
+import { installBrowserContextMenu } from '../shell/context-menu';
 import { BROWSER_ANNOTATION_WORLD, browserAnnotationContextTargetScript, browserAnnotationContextTrackingScript } from './browser-annotation-script';
 import { BROWSER_LINK_CLICK_QUERY_TIMEOUT_MS, browserLinkClickedScript, browserLinkClickTrackingScript } from './browser-link-click-script';
 import { isBrowserOverlayView, observeBrowserOverlayOutsidePointer, requestBrowserAnnotationOverlayRefresh } from './browser-overlay-state';
@@ -842,7 +842,7 @@ function agentAttributedDownload(browserId: BrowserId): boolean {
 }
 
 function browserStrings() {
-  return effectiveContextMenuLocale() === 'zh' ? browserZh : browserEn;
+  return browserZh;
 }
 
 function userSeesDownload(initiator: WebContents | null | undefined): boolean {
@@ -2286,7 +2286,7 @@ export async function captureBrowserScreenshot(browserId: BrowserId): Promise<bo
   if (page === null || host === null) return false;
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const result = await dialog.showSaveDialog(host, {
-    title: (effectiveContextMenuLocale() === 'zh' ? browserZh : browserEn).saveDialog.screenshot,
+    title: browserZh.saveDialog.screenshot,
     defaultPath: join(app.getPath('pictures'), `Kimi Browser ${timestamp}.png`),
     filters: [{ name: 'PNG image', extensions: ['png'] }],
   });

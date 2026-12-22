@@ -1,42 +1,42 @@
 !ifndef BUILD_UNINSTALLER
   !include LogicLib.nsh
 
-  # Runs after the directory page and before electron-builder's instFilesPre.
-  # Normalize an already-selected product-name suffix case-insensitively so the
-  # default "append APP_FILENAME when missing" step does not add a duplicate.
-  !macro customPageAfterChangeDir
-    Page custom kimiNormalizeInstallDirPage
+  !macro customInit
+    Call kimiNormalizeInstallDir
   !macroend
 
-  # Kept separate from the page callback so the normalization rules can be
-  # exercised by a headless NSIS harness. StrCmp is case-insensitive in NSIS.
-  Function kimiNormalizeInstallDirSuffix
+  Function kimiNormalizeInstallDir
     StrCpy $R0 "$INSTDIR"
     StrLen $R1 $R0
-    ${If} $R1 > 3
+    ${If} $R1 > 0
       StrCpy $R2 $R0 1 -1
       ${If} $R2 == "\"
         StrCpy $R0 $R0 -1
       ${EndIf}
     ${EndIf}
 
-    StrLen $R2 "${PRODUCT_NAME}"
+    StrCpy $R5 0
+    StrLen $R2 "\${PRODUCT_NAME}"
     StrLen $R1 $R0
     ${If} $R1 >= $R2
       IntOp $R3 $R1 - $R2
       StrCpy $R4 $R0 $R2 $R3
-      StrCmp $R4 "${PRODUCT_NAME}" 0 +3
+      StrCmp $R4 "\${PRODUCT_NAME}" kimiSuffixPresent
+      Goto kimiAppendSuffix
+      kimiSuffixPresent:
         StrCpy $R0 $R0 $R3
-        StrCpy $INSTDIR "$R0${PRODUCT_NAME}"
+        StrCpy $INSTDIR "$R0\${PRODUCT_NAME}"
+        StrCpy $R5 1
+      kimiAppendSuffix:
     ${EndIf}
-  FunctionEnd
 
-  Function kimiNormalizeInstallDirPage
-    ${If} ${Silent}
-      Abort
+    ${If} $R5 == 0
+      ${If} $R0 == ""
+        StrCpy $INSTDIR "\${PRODUCT_NAME}"
+      ${Else}
+        StrCpy $INSTDIR "$R0\${PRODUCT_NAME}"
+      ${EndIf}
     ${EndIf}
-    Call kimiNormalizeInstallDirSuffix
-    Abort
   FunctionEnd
 !endif
 

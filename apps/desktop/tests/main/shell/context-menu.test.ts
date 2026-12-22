@@ -286,8 +286,8 @@ describe('installEditableContextMenu', () => {
       },
     });
     const template = buildMock.mock.calls.at(-1)?.[0] as MenuItemConstructorOptions[];
-    const undo = template.find((item) => item.label === 'Undo');
-    const redo = template.find((item) => item.label === 'Redo');
+    const undo = template.find((item) => item.label === '撤销');
+    const redo = template.find((item) => item.label === '重做');
     (undo as { click: () => void }).click();
     (redo as { click: () => void }).click();
     expect(contents.send.mock.calls).toEqual([
@@ -296,7 +296,7 @@ describe('installEditableContextMenu', () => {
     ]);
   });
 
-  it('resolves the locale from the renderer push', () => {
+  it('keeps the menus in Chinese even if another locale is pushed', () => {
     const contents = fakeContents();
     installEditableContextMenu(contents as never);
     const params = {
@@ -323,7 +323,7 @@ describe('installEditableContextMenu', () => {
     contents.fire(params);
     template = buildMock.mock.calls.at(-1)?.[0] as MenuItemConstructorOptions[];
     if (process.platform === 'darwin') {
-      expect(template[0]?.label).toContain('Look Up');
+      expect(template[0]?.label).toContain('查找');
     }
   });
 });
@@ -339,7 +339,7 @@ describe('installBrowserContextMenu', () => {
     handler?.({}, { isEditable: false, selectionText: '', x: 5, y: 10, editFlags: { canCopy: false, canPaste: false } });
     await Promise.resolve();
     const menu = buildMock.mock.calls.at(-1)?.[0] as MenuItemConstructorOptions[];
-    expect(menu[3]).toMatchObject({ label: 'Annotate element', enabled: true });
+    expect(menu[3]).toMatchObject({ label: '标注', enabled: true });
     (menu[3] as { click: () => void }).click();
     expect(annotate).toHaveBeenCalledOnce();
     expect(contents.inspectElement).not.toHaveBeenCalled();

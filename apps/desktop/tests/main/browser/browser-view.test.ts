@@ -11,7 +11,7 @@ import * as control from '../../../src/main/browser/browser-control';
 import * as sites from '../../../src/main/browser/browser-sites';
 import { cancelBrowserDialog, configureBrowserDialogs, hasPendingBrowserEvents, pushBrowserNotice, listBrowserDialogHistory, listBrowserDialogs, resetBrowserDialogsForTest, respondBrowserDialog, takeBrowserDialogRecords, takeBrowserNotices } from '../../../src/main/browser/browser-dialogs';
 import { installBrowserPageDialogs, watchBrowserNavigationRequests } from '../../../src/main/browser/browser-page-dialogs';
-import { browserEn } from '@moonshot-ai/app-i18n/browser';
+import browserZh from '../../../../../packages/app-i18n/src/locales/zh/browser';
 import { BROWSER_ANNOTATION_WORLD } from '../../../src/main/browser/browser-annotation-script';
 import { BROWSER_LINK_CLICK_QUERY_TIMEOUT_MS, browserLinkClickedScript, browserLinkClickTrackingScript } from '../../../src/main/browser/browser-link-click-script';
 
@@ -646,7 +646,7 @@ describe('browser-view lifecycle', () => {
     mocks.siteAutoplay = {};
     mocks.sound = 'on';
     mocks.siteSound = {};
-    setContextMenuLocale('en');
+    setContextMenuLocale('zh');
     browserSession = new mocks.FakeSession();
     mocks.fromPartition.mockReturnValue(browserSession);
     host = createHost();
@@ -2560,7 +2560,7 @@ describe('browser-view lifecycle', () => {
     showTab();
     const item = downloadItem();
     browserSession.handlers.get('will-download')?.({}, item, mocks.FakeWebContentsView.instances.at(-1)!.webContents);
-    expect(item.setSaveDialogOptions).toHaveBeenCalledExactlyOnceWith({ title: 'Save download', defaultPath: join('/tmp', 'report.pdf') });
+    expect(item.setSaveDialogOptions).toHaveBeenCalledExactlyOnceWith({ title: '保存下载文件', defaultPath: join('/tmp', 'report.pdf') });
     expect(item.setSavePath).not.toHaveBeenCalled();
     expect(mocks.showSaveDialogSync).not.toHaveBeenCalled();
     expect(mocks.trackBrowserDownload).toHaveBeenCalledWith(item, undefined);
@@ -2986,7 +2986,7 @@ describe('browser-view lifecycle', () => {
       const popup = mocks.FakeBrowserWindow.popups.at(-1)!;
       const item = downloadItem();
       browserSession.handlers.get('will-download')?.({}, item, popup.webContents);
-      expect(item.setSaveDialogOptions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Save download' }));
+      expect(item.setSaveDialogOptions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: '保存下载文件' }));
       expect(mocks.showSaveDialogSync).not.toHaveBeenCalled();
     } finally { menu.mockRestore(); }
   });
@@ -3069,7 +3069,7 @@ describe('browser-view lifecycle', () => {
 
     const item = { getFilename: () => 'report.pdf', getURL: () => 'https://example.com/report.pdf', getURLChain: () => [], getSavePath: () => '', setSavePath: vi.fn(), setSaveDialogOptions: vi.fn(), cancel: vi.fn(), once: vi.fn() };
     browserSession.handlers.get('will-download')?.({}, item, view.webContents);
-    expect(item.setSaveDialogOptions).toHaveBeenCalledWith(expect.objectContaining({ title: 'Save download' }));
+    expect(item.setSaveDialogOptions).toHaveBeenCalledWith(expect.objectContaining({ title: '保存下载文件' }));
     expect(mocks.trackBrowserDownload).toHaveBeenCalledWith(item, undefined);
   });
 
@@ -3251,7 +3251,7 @@ describe('browser-view lifecycle', () => {
       const popup = mocks.FakeBrowserWindow.popups.at(-1)!;
       const requested = vi.mocked(watchBrowserNavigationRequests).mock.lastCall![1];
       const detail = () => (mocks.showMessageBox.mock.lastCall as unknown as [unknown, { detail: string }])[1].detail;
-      const strings = browserEn.pageDialogs;
+      const strings = browserZh.pageDialogs;
       popup.webContents.emit('will-prevent-unload', { preventDefault: vi.fn() });
       await vi.advanceTimersByTimeAsync(0);
       expect(mocks.showMessageBox).toHaveBeenCalledTimes(1);
@@ -3287,14 +3287,14 @@ describe('browser-view lifecycle', () => {
       popup.webContents.emit('will-prevent-unload', { preventDefault: vi.fn() });
       await vi.advanceTimersByTimeAsync(0);
       expect(mocks.showMessageBox).toHaveBeenCalledTimes(1);
-      expect(detail()).not.toContain(browserEn.pageDialogs.leaveRepeatAction);
+      expect(detail()).not.toContain(browserZh.pageDialogs.leaveRepeatAction);
       await mocks.showMessageBox.mock.results.at(-1)!.value;
       popup.webContents.loadURL.mockClear();
       mocks.showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false });
       popup.webContents.emit('will-prevent-unload', { preventDefault: vi.fn() });
       await vi.advanceTimersByTimeAsync(0);
       expect(mocks.showMessageBox).toHaveBeenCalledTimes(2);
-      expect(detail()).toContain(browserEn.pageDialogs.leaveRepeatAction);
+      expect(detail()).toContain(browserZh.pageDialogs.leaveRepeatAction);
       await vi.advanceTimersByTimeAsync(600);
       expect(popup.webContents.loadURL).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); menu.mockRestore(); }
@@ -3315,7 +3315,7 @@ describe('browser-view lifecycle', () => {
       popup.webContents.emit('will-prevent-unload', { preventDefault: vi.fn() });
       await vi.advanceTimersByTimeAsync(0);
       expect(mocks.showMessageBox).toHaveBeenCalledOnce();
-      expect((mocks.showMessageBox.mock.lastCall as unknown as [unknown, { detail: string }])[1].detail).toContain(browserEn.pageDialogs.leaveRepeatAction);
+      expect((mocks.showMessageBox.mock.lastCall as unknown as [unknown, { detail: string }])[1].detail).toContain(browserZh.pageDialogs.leaveRepeatAction);
       await vi.advanceTimersByTimeAsync(600);
       expect(popup.webContents.loadURL).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); menu.mockRestore(); }
@@ -3742,19 +3742,16 @@ describe('browser-view lifecycle', () => {
     );
   });
 
-  it.each([
-    ['zh', '保存下载文件', '保存网页截图'],
-    ['en', 'Save download', 'Save page screenshot'],
-  ] as const)('localizes native save dialogs in %s', async (locale, downloadTitle, screenshotTitle) => {
+  it.each(['zh', 'en'] as const)('keeps native save dialogs in Chinese when %s is pushed', async (locale) => {
     setContextMenuLocale(locale);
     await navigateBrowser(browserId, 'https://example.com');
     setBrowserBounds(browserId, { x: 0, y: 0, width: 800, height: 600 });
     setBrowserVisible(browserId, true);
     const item = { getFilename: () => 'report.pdf', getURL: () => 'https://example.com/report.pdf', getURLChain: () => [], getSavePath: () => '', setSavePath: vi.fn(), setSaveDialogOptions: vi.fn(), cancel: vi.fn(), once: vi.fn() };
     browserSession.handlers.get('will-download')?.({}, item, mocks.FakeWebContentsView.instances.at(-1)!.webContents);
-    expect(item.setSaveDialogOptions).toHaveBeenCalledWith(expect.objectContaining({ title: downloadTitle }));
+    expect(item.setSaveDialogOptions).toHaveBeenCalledWith(expect.objectContaining({ title: '保存下载文件' }));
     await captureBrowserScreenshot(browserId);
-    expect(mocks.showSaveDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ title: screenshotTitle }));
+    expect(mocks.showSaveDialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ title: '保存网页截图' }));
   });
 
   it('supports find, print, zoom, screenshots and device emulation', async () => {

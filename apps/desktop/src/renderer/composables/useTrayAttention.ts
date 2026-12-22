@@ -183,8 +183,8 @@ export function createTrayLocaleSync(
   }
   return watch(
     locale,
-    (value) => {
-      bridge.setLocale(value === 'zh' ? 'zh' : 'en');
+    () => {
+      bridge.setLocale('zh');
     },
     { immediate: true },
   );

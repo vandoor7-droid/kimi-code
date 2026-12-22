@@ -7,7 +7,6 @@ import type { ManagedQuotaResult, ManagedWorkspace } from '../api/types';
 import { showWorkspaceSwitchFailureToast } from '../lib/workspaceSwitchToast';
 import { toast, useKimiWebClient, type ColorScheme } from '@moonshot-ai/app-client/client';
 import { useConfirmDialog } from '@moonshot-ai/app-client/composables';
-import { availableLocales, setLocale, type LocaleCode } from '../i18n';
 import { resolvedBindingKeys } from '../composables/useShortcuts';
 import {
   formatQuotaLabel,
@@ -181,17 +180,6 @@ function chooseColorScheme(scheme: ColorScheme): void {
   track('settings_changed', { key: 'theme', value: scheme, source_panel: 'user_menu' });
 }
 
-const currentLanguageLabel = computed(
-  () => availableLocales.find((l) => l.code === locale.value)?.label ?? locale.value,
-);
-
-function chooseLanguage(code: LocaleCode): void {
-  if (locale.value !== code) {
-    setLocale(code);
-    track('settings_changed', { key: 'language', value: code, source_panel: 'user_menu' });
-  }
-}
-
 const settingsShortcutKeys = computed(() => resolvedBindingKeys('openSettings'));
 
 const menuOpen = ref(false);
@@ -290,7 +278,7 @@ function closeMenu(): void {
 
 onBeforeUnmount(closeMenu);
 
-type SubmenuTarget = 'workspaces' | 'usage' | 'theme' | 'language';
+type SubmenuTarget = 'workspaces' | 'usage' | 'theme';
 
 const openSubmenu = ref<SubmenuTarget | null>(null);
 const submenuStyle = ref<Record<string, string>>({});
@@ -299,7 +287,6 @@ const rowEls: Record<SubmenuTarget, HTMLElement | null> = {
   workspaces: null,
   usage: null,
   theme: null,
-  language: null,
 };
 let submenuCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -613,22 +600,6 @@ async function onLogout(): Promise<void> {
           <span class="user-menu-row-value">{{ themeLabel }}</span>
           <Icon name="chevron-right" size="sm" />
         </MenuItem>
-        <MenuItem
-          :ref="setRowRef('language')"
-          aria-haspopup="true"
-          :aria-expanded="openSubmenu === 'language'"
-          @mouseenter="openSubmenuFor('language')"
-          @mouseleave="scheduleSubmenuClose"
-          @focus="openSubmenuFor('language')"
-          @blur="scheduleSubmenuClose"
-          @click="openSubmenuFor('language')"
-          @keydown="onParentRowKeydown($event, 'language')"
-        >
-          <Icon name="translate" size="sm" />
-          <span class="user-menu-item-label">{{ t('sidebar.language') }}</span>
-          <span class="user-menu-row-value">{{ currentLanguageLabel }}</span>
-          <Icon name="chevron-right" size="sm" />
-        </MenuItem>
         <template v-if="signedIn && !rcMode">
           <MenuItem separator />
           <MenuItem :disabled="isSwitchingWorkspace" @click="void onLogout()" @mouseenter="scheduleSubmenuClose">
@@ -726,12 +697,6 @@ async function onLogout(): Promise<void> {
             <Icon :name="opt.icon" size="sm" />
             <span class="user-menu-item-label">{{ t(opt.labelKey) }}</span>
             <Icon v-if="colorScheme === opt.value" name="check" size="sm" />
-          </MenuItem>
-        </template>
-        <template v-else>
-          <MenuItem v-for="opt in availableLocales" :key="opt.code" @click="chooseLanguage(opt.code)">
-            <span class="user-menu-item-label">{{ opt.label }}</span>
-            <Icon v-if="locale === opt.code" name="check" size="sm" />
           </MenuItem>
         </template>
       </Menu>

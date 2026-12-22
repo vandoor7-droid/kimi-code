@@ -11,7 +11,6 @@ import { createKimiToast } from '@moonshot-ai/app-client/client';
 import { AppToasts } from '@moonshot-ai/app-components';
 import { clientPinia } from '@moonshot-ai/app-client/stores';
 import { initVibrancy } from './composables/useVibrancy';
-import { useFontPrefs } from '@moonshot-ai/app-core/composables';
 import { isDesktop, hasCustomTitleBar, isMacosDesktop, isWindowsDesktop } from '@moonshot-ai/app-core/lib';
 import { destroyPanelSessionSnapshot, panelDraftContextKey, forkPanelBrowserTabs } from '@moonshot-ai/app-client/composables';
 import { getNativeBrowserBridge } from './lib/nativeBrowser';
@@ -53,7 +52,6 @@ configureTrace(
     : { logPrefix: '[kimi-web]', logFilePrefix: 'kimi-web-log' },
 );
 installClientErrorCapture();
-useFontPrefs();
 
 if (desktopVariant) {
   setProductTracker(productTracker);
