@@ -15,6 +15,13 @@
       ${EndIf}
     ${EndIf}
 
+    ; An existing installation keeps its exact directory (including custom
+    ; roots chosen by older builds that did not append the product suffix).
+    ; Fresh installs still get the suffix appended below.
+    ${If} ${FileExists} "$R0\Uninstall ${PRODUCT_NAME}.exe"
+      StrCpy $INSTDIR "$R0"
+      Return
+    ${EndIf}
     StrCpy $R5 0
     StrLen $R2 "\${PRODUCT_NAME}"
     StrLen $R1 $R0

@@ -32,7 +32,6 @@ async function readInstalledFile(filePath: string): Promise<InstalledFile> {
     const parsed = JSON.parse(await readFile(filePath, 'utf8')) as InstalledFile;
     if (parsed?.version === 1 && Array.isArray(parsed.plugins)) return parsed;
   } catch {
-    // Missing/corrupt records are rebuilt from the verified bundled plugins.
   }
   return { version: 1, plugins: [] };
 }
@@ -57,8 +56,8 @@ export async function seedSoloBuiltinPlugins(homeDir: string): Promise<void> {
   const byId = new Map(installed.plugins.map((plugin) => [plugin.id, plugin]));
   const now = new Date().toISOString();
 
-  for (const plugin of plugins) {
-    if (!SOLO_BUILTIN_PLUGIN_IDS.has(plugin.id)) continue;
+  const seededRecords = await Promise.all(plugins.map(async (plugin): Promise<InstalledPluginRecord | undefined> => {
+    if (!SOLO_BUILTIN_PLUGIN_IDS.has(plugin.id)) return undefined;
     const source = path.join(sourceRoot, plugin.id);
     const target = path.join(managedDir, plugin.id);
     let needsCopy = true;
@@ -76,7 +75,7 @@ export async function seedSoloBuiltinPlugins(homeDir: string): Promise<void> {
       await rename(staging, target);
     }
     const existing = byId.get(plugin.id);
-    byId.set(plugin.id, {
+    return {
       id: plugin.id,
       root: target,
       source: 'local-path',
@@ -86,10 +85,10 @@ export async function seedSoloBuiltinPlugins(homeDir: string): Promise<void> {
       installedAt: existing?.installedAt ?? now,
       updatedAt: now,
       originalSource: `builtin:${plugin.id}@${plugin.version}`,
-    });
-  }
+    };
+  }));
+  for (const record of seededRecords) if (record !== undefined) byId.set(record.id, record);
 
-  // Official plugins excluded from this build are removed from Solo's private install records.
   for (const excluded of ['kimi-cu', 'kimi-datasource', 'kimix-website-publish', 'code-image-generation']) byId.delete(excluded);
   const file: InstalledFile = { version: 1, plugins: [...byId.values()] };
   const tmp = `${installedPath}.solo-tmp`;
