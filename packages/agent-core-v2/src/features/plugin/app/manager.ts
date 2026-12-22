@@ -885,7 +885,12 @@ export class PluginManager {
       } else {
       if (resolved.kind === 'github') {
         const resolution = await resolveGithubSource(resolved);
-        buffer = await downloadZip(resolution.tarballUrl);
+        const installedSha = await installedGithubSha(resolved.owner, resolved.repo, resolution.ref);
+        const archiveUrl =
+          installedSha === undefined
+            ? resolution.tarballUrl
+            : `https://codeload.github.com/${resolved.owner}/${resolved.repo}/zip/${installedSha}`;
+        buffer = await downloadZip(archiveUrl);
         sourceLabel = `${resolved.owner}/${resolved.repo}`;
         sourceRef = `${resolution.ref.kind}:${resolution.ref.value}`;
       } else {

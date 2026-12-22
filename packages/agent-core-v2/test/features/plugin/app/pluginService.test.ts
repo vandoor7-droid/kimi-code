@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { KIMI_CODE_PROVIDER_NAME } from '@moonshot-ai/kimi-code-account';
-import { zipDirectory } from '@moonshot-ai/testkit/fixtures';
+import { zipArchive, zipDirectory } from '@moonshot-ai/testkit/fixtures';
 import { createGitHubSource, createKimiServices } from '@moonshot-ai/testkit/services';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -1384,7 +1384,7 @@ describe('PluginService (plugin boundary)', () => {
   });
 
 
-  it('inspects remote archives with sanitized provenance and resolved GitHub references', async () => {
+  it('inspects remote archives with sanitized provenance and pins GitHub digests to the installed commit archive', async () => {
     const home = await makeHome();
     await writeValidInstalledFile(home);
     const host = makeHost(home);
@@ -1394,8 +1394,30 @@ describe('PluginService (plugin boundary)', () => {
       const root = await makePluginDir('remote-inspect-demo', { version: '3.0.0', systemPrompt: 'Check inputs', skillInstructions: 'Stay local' });
       createdDirs.push(root);
       const buffer = Buffer.from(await zipDirectory(root));
+      const refArchive = Buffer.from(zipArchive({
+        'kimi.plugin.json': JSON.stringify({
+          name: 'remote-inspect-demo',
+          version: '3.0.0',
+          systemPrompt: 'Check inputs',
+          skillInstructions: 'Stay local',
+          description: 'Ref archive bytes differ from the commit archive bytes',
+        }),
+      }));
       const expectedDigest = createHash('sha256').update(buffer).digest('hex');
-      const fetchMock = vi.fn(async (_input: unknown, _init?: unknown) => new Response(buffer, { status: 200 }));
+      const commitSha = 'b'.repeat(40);
+      const fetchMock = vi.fn(async (input: unknown, _init?: unknown) => {
+        const url = String(input);
+        if (url === 'https://github.com/acme/remote-demo/commits/v1.2.3.atom') {
+          return new Response(`<feed><entry><id>tag:github.com,2008:Grit::Commit/${commitSha}</id></entry></feed>`, {
+            status: 200,
+            headers: { 'content-type': 'application/atom+xml' },
+          });
+        }
+        if (url === 'https://codeload.github.com/acme/remote-demo/zip/v1.2.3') {
+          return new Response(refArchive, { status: 200 });
+        }
+        return new Response(buffer, { status: 200 });
+      });
       vi.stubGlobal('fetch', fetchMock);
       const remote = await svc.inspectPluginSource({ source: 'https://user:secret@example.test:8443/plugins/demo.zip?token=topsecret#fragment' });
       expect(remote).toMatchObject({ id: 'remote-inspect-demo', version: '3.0.0', source: 'zip-url', sourceLabel: 'example.test', digest: expectedDigest, systemPromptBytes: 12, skillInstructionsBytes: 10 });
@@ -1405,16 +1427,31 @@ describe('PluginService (plugin boundary)', () => {
       expect(serialized).not.toContain('example.test:8443');
       expect(serialized).not.toContain('/plugins/demo.zip');
       expect(fetchMock).toHaveBeenCalledWith('https://user:secret@example.test:8443/plugins/demo.zip?token=topsecret#fragment', expect.anything());
+
       const github = await svc.inspectPluginSource({ source: 'https://github.com/acme/remote-demo/tree/v1.2.3' });
       expect(github).toMatchObject({ id: 'remote-inspect-demo', source: 'github', sourceLabel: 'acme/remote-demo', sourceRef: 'branch:v1.2.3', digest: expectedDigest });
-      expect(String(fetchMock.mock.calls[1]?.[0])).toBe('https://codeload.github.com/acme/remote-demo/zip/v1.2.3');
+      const githubInspectCalls = fetchMock.mock.calls.map((call) => String(call[0]));
+      expect(githubInspectCalls).toContain('https://github.com/acme/remote-demo/commits/v1.2.3.atom');
+      expect(githubInspectCalls).toContain(`https://codeload.github.com/acme/remote-demo/zip/${commitSha}`);
+      expect(githubInspectCalls).not.toContain('https://codeload.github.com/acme/remote-demo/zip/v1.2.3');
       expect(writeInstalled).not.toHaveBeenCalled();
+
+      const installed = await svc.installPlugin({
+        source: 'https://github.com/acme/remote-demo/tree/v1.2.3',
+        expectedDigest: github.digest,
+      });
+      expect(installed).toMatchObject({
+        id: 'remote-inspect-demo',
+        version: '3.0.0',
+        source: 'github',
+        origin: 'custom',
+        enabled: false,
+      });
     } finally {
       globalThis.fetch = originalFetch;
       host.dispose();
     }
   });
-
 
   it('tracks install stages by requestId, reuses duplicate requests, and rejects conflicting reuse', async () => {
     const home = await makeHome();
