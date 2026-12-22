@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { AppPluginSourceInspection } from '@moonshot-ai/app-core/api';
+import type { AppPluginMcpServerInfo, AppPluginSourceInspection } from '@moonshot-ai/app-core/api';
 import { Button, Dialog, Input } from '@moonshot-ai/app-ui';
 import { CUSTOM_INSTALL_ROW_ID, usePlugins } from '@moonshot-ai/app-client/composables';
 import { pluginErrorMessage } from './pluginErrorMessage';
@@ -52,6 +52,13 @@ async function cancelInstall(): Promise<void> {
 }
 
 function inspectAgain(): void { inspection.value = undefined; inspectedSource.value = ''; }
+function mcpEndpoint(server: AppPluginMcpServerInfo): string | undefined {
+  if (server.transport === 'stdio') {
+    if (server.command === undefined) return undefined;
+    return [server.command, ...(server.args ?? [])].join(' ');
+  }
+  return server.url;
+}
 </script>
 
 <template>
@@ -77,14 +84,23 @@ function inspectAgain(): void { inspection.value = undefined; inspectedSource.va
           <div><dt>{{ t('settings.plugins.inspectSourceLabel') }}</dt><dd>{{ inspection.sourceLabel }}</dd></div>
           <div v-if="inspection.sourceRef"><dt>{{ t('settings.plugins.inspectResolvedRef') }}</dt><dd><code>{{ inspection.sourceRef }}</code></dd></div>
           <div><dt>{{ t('settings.plugins.inspectDigest') }}</dt><dd><code class="pp-inspect__digest">{{ inspection.digest }}</code></dd></div>
+          <div><dt>{{ t('settings.plugins.inspectPlatforms') }}</dt><dd>{{ inspection.platforms.length > 0 ? inspection.platforms.join(', ') : t('settings.plugins.inspectPlatformsNone') }}</dd></div>
         </dl>
         <p v-if="inspection.description" class="pp-inspect__description">{{ inspection.description }}</p>
         <p class="pp-inspect__capabilities">{{ t('settings.plugins.inspectCapabilities') }} · {{ t('settings.plugins.inspectSkills', { count: inspection.skills.length }) }} · {{ t('settings.plugins.inspectApps', { count: inspection.mcpServers.length }) }}</p>
         <p class="pp-inspect__capabilities">{{ t('settings.plugins.inspectAgents', { count: inspection.agentCount }) }} · {{ t('settings.plugins.inspectCommands', { count: inspection.commandCount }) }} · {{ t('settings.plugins.inspectHooks', { count: inspection.hookCount }) }} · {{ t('settings.plugins.inspectSystemPromptBytes', { bytes: inspection.systemPromptBytes }) }} · {{ t('settings.plugins.inspectSkillInstructionsBytes', { bytes: inspection.skillInstructionsBytes }) }}</p>
-        <ul v-if="inspection.skills.length > 0 || inspection.mcpServers.length > 0" class="pp-inspect__list">
+        <ul v-if="inspection.skills.length > 0 || inspection.mcpServers.length > 0 || inspection.hooks.length > 0" class="pp-inspect__list">
           <li v-for="skill in inspection.skills" :key="'skill-' + skill.name">Skill · {{ skill.name }}</li>
-          <li v-for="server in inspection.mcpServers" :key="'mcp-' + server.name">MCP · {{ server.name }} · {{ server.transport }}</li>
+          <li v-for="server in inspection.mcpServers" :key="'mcp-' + server.name">
+            <span>MCP · {{ server.name }} · {{ server.transport }}</span>
+            <code v-if="mcpEndpoint(server)" class="pp-inspect__endpoint">{{ mcpEndpoint(server) }}</code>
+          </li>
+          <li v-for="(hook, index) in inspection.hooks" :key="'hook-' + index">
+            <span>Hook · <code>{{ hook.event }}</code><template v-if="hook.matcher"> · <code>{{ hook.matcher }}</code></template><template v-if="hook.timeoutSeconds"> · {{ t('settings.plugins.inspectHookTimeout', { seconds: hook.timeoutSeconds }) }}</template></span>
+            <code class="pp-inspect__endpoint">{{ hook.command }}</code>
+          </li>
         </ul>
+        <p v-if="inspection.hooks.length > 0 || inspection.mcpServers.length > 0" class="pp-inspect__capabilities">{{ t('settings.plugins.inspectRedactionHint') }}</p>
         <details v-if="inspection.diagnostics.length > 0" class="pp-inspect__diagnostics">
           <summary>{{ t('settings.plugins.inspectDiagnostics', { count: inspection.diagnostics.length }) }}</summary>
           <ul class="pp-inspect__list"><li v-for="(item, index) in inspection.diagnostics" :key="index">{{ item.severity }} · {{ item.message }}</li></ul>
@@ -119,6 +135,7 @@ function inspectAgain(): void { inspection.value = undefined; inspectedSource.va
  .pp-inspect__facts dt { color: var(--color-text-muted); }
  .pp-inspect__facts dd { margin: 0; min-width: 0; }
  .pp-inspect__digest { overflow-wrap: anywhere; }
+ .pp-inspect__endpoint { display: block; margin-top: var(--space-1); color: var(--color-text-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
  .pp-inspect__description, .pp-inspect__capabilities, .pp-inspect__warn, .pp-inspect__safety { margin: 0; font-size: var(--text-xs); line-height: var(--leading-relaxed); }
  .pp-inspect__capabilities, .pp-inspect__safety { color: var(--color-text-muted); }
  .pp-inspect__warn { color: var(--color-warning); }

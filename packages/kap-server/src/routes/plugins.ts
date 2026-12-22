@@ -450,6 +450,8 @@ export function registerPluginsRoutes(
           agent_count: result.agentCount,
           command_count: result.commandCount,
           hook_count: result.hookCount,
+          hooks: result.hooks.map((hook) => ({ event: hook.event, matcher: hook.matcher, command: hook.command, timeout_seconds: hook.timeoutSeconds })),
+          platforms: [...result.platforms],
           system_prompt_bytes: result.systemPromptBytes,
           skill_instructions_bytes: result.skillInstructionsBytes,
           skills: result.skills.map(toPluginSkillInfoWire),

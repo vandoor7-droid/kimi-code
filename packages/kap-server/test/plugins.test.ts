@@ -482,7 +482,7 @@ describe('server-v2 /api/v1 plugins', () => {
     const source = await makePluginDir('mcp-route-demo', '1.0.0', true);
     const inspected = await call<{ id: string; version: string; source: string; digest: string; already_installed: boolean; mcp_servers: unknown[] }>('POST', '/api/v1/plugins/inspect', { source, locale: 'en-US' });
     expect(inspected.body.code).toBe(0);
-    expect(inspected.body.data).toMatchObject({ id: 'mcp-route-demo', version: '1.0.0', source: 'local-path', source_label: 'Local directory', already_installed: false, agent_count: 0, command_count: 0, hook_count: 0, system_prompt_bytes: 0, skill_instructions_bytes: 0 });
+    expect(inspected.body.data).toMatchObject({ id: 'mcp-route-demo', version: '1.0.0', source: 'local-path', source_label: 'Local directory', already_installed: false, agent_count: 0, command_count: 0, hook_count: 0, hooks: [], platforms: [], system_prompt_bytes: 0, skill_instructions_bytes: 0 });
     expect(inspected.body.data.digest).toMatch(/^[0-9a-f]{12}$/);
     expect(inspected.body.data.mcp_servers).toHaveLength(1);
     expect((await call<{ plugins: unknown[] }>('GET', '/api/v1/plugins')).body.data.plugins).toEqual([]);

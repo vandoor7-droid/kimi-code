@@ -1336,6 +1336,13 @@ export interface AppPluginMcpServerInfo {
   headerKeys?: string[];
 }
 
+export interface AppPluginHookInfo {
+  event: string;
+  matcher?: string;
+  command: string;
+  timeoutSeconds?: number;
+}
+
 export interface AppPluginCapabilities {
   skills: AppPluginSkillInfo[];
   mcpServers: AppPluginMcpServerInfo[];
@@ -1357,6 +1364,8 @@ export interface AppPluginSourceInspection {
   agentCount: number;
   commandCount: number;
   hookCount: number;
+  hooks: AppPluginHookInfo[];
+  platforms: string[];
   systemPromptBytes: number;
   skillInstructionsBytes: number;
   skills: AppPluginSkillInfo[];

@@ -91,6 +91,15 @@ export interface PluginInstallProgress {
   readonly message: string;
 }
 
+export interface PluginHookInfo {
+  /** Hook event name. */
+  readonly event: string;
+  readonly matcher?: string;
+  /** Read-only command summary with common credential shapes redacted. Never executed during inspection. */
+  readonly command: string;
+  readonly timeoutSeconds?: number;
+}
+
 /** Read-only result of inspecting an install source before any plugin files or enablement are written. */
 export interface PluginSourceInspection {
   readonly id: string;
@@ -110,6 +119,10 @@ export interface PluginSourceInspection {
   readonly agentCount: number;
   readonly commandCount: number;
   readonly hookCount: number;
+  /** Hook event/command summaries (sanitized, read-only, never executed). */
+  readonly hooks: readonly PluginHookInfo[];
+  /** Platform restrictions declared by the source metadata; empty means unrestricted/all platforms. */
+  readonly platforms: readonly string[];
   readonly systemPromptBytes: number;
   readonly skillInstructionsBytes: number;
   readonly skills: readonly PluginSkillInfo[];

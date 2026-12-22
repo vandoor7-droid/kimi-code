@@ -23,6 +23,7 @@ import { loadPluginCommand } from './commands';
 import { resolveGithubCommitSha, resolveGithubSource } from './github-resolver';
 import { parseManifest, type ParsedManifestResult } from './manifest';
 import { PluginPackageCache } from './packageCache';
+import { redactPreviewArguments, redactPreviewCommand, sanitizePreviewUrl } from './preview';
 import { resolveInstallSource } from './source';
 import { readInstalled, writeInstalled, type InstalledRecord } from './store';
 import {
@@ -917,7 +918,19 @@ export class PluginManager {
       }
       const summary = recordToSummary(record);
       const manifest = record.manifest;
-      return { id, displayName: summary.displayName, version: manifest.version, description: manifest.description, authorName: manifest.author?.name, homepage: manifest.homepage, license: manifest.license, source: sourceType, sourceLabel, sourceRef, digest, alreadyInstalled: this.userRecords.has(id) || this.managedRecords.has(id), agentCount: manifest.agents?.length ?? 0, commandCount: manifest.commands?.length ?? 0, hookCount: manifest.hooks?.length ?? 0, systemPromptBytes: Buffer.byteLength(manifest.systemPrompt ?? '', 'utf8'), skillInstructionsBytes: Buffer.byteLength(manifest.skillInstructions ?? '', 'utf8'), skills: pluginSkillsInfo(record, locale), mcpServers: pluginMcpServersInfo(record, locale), diagnostics: record.diagnostics };
+      const hooks = (manifest.hooks ?? []).map((hook) => ({
+        event: hook.event,
+        ...(hook.matcher === undefined ? {} : { matcher: hook.matcher }),
+        command: redactPreviewCommand(hook.command),
+        ...(hook.timeout === undefined ? {} : { timeoutSeconds: hook.timeout }),
+      }));
+      const mcpServers = pluginMcpServersInfo(record, locale).map((server) => ({
+        ...server,
+        ...(server.command === undefined ? {} : { command: redactPreviewCommand(server.command) }),
+        ...(server.args === undefined ? {} : { args: redactPreviewArguments(server.args) }),
+        ...(server.url === undefined ? {} : { url: sanitizePreviewUrl(server.url) }),
+      }));
+      return { id, displayName: summary.displayName, version: manifest.version, description: manifest.description, authorName: manifest.author?.name, homepage: manifest.homepage, license: manifest.license, source: sourceType, sourceLabel, sourceRef, digest, alreadyInstalled: this.userRecords.has(id) || this.managedRecords.has(id), agentCount: manifest.agents?.length ?? 0, commandCount: manifest.commands?.length ?? 0, hookCount: manifest.hooks?.length ?? 0, hooks, platforms: [], systemPromptBytes: Buffer.byteLength(manifest.systemPrompt ?? '', 'utf8'), skillInstructionsBytes: Buffer.byteLength(manifest.skillInstructions ?? '', 'utf8'), skills: pluginSkillsInfo(record, locale), mcpServers, diagnostics: record.diagnostics };
     } finally {
       if (temporary !== undefined) await rm(temporary, { recursive: true, force: true });
     }

@@ -2561,10 +2561,18 @@ POST /api/v1/plugins/inspect response 200<code=0>.data.digest: string minLength=
 POST /api/v1/plugins/inspect response 200<code=0>.data.display_name: string
 POST /api/v1/plugins/inspect response 200<code=0>.data.homepage: string optional
 POST /api/v1/plugins/inspect response 200<code=0>.data.hook_count: integer minimum=0 maximum=9007199254740991
+POST /api/v1/plugins/inspect response 200<code=0>.data.hooks: array
+POST /api/v1/plugins/inspect response 200<code=0>.data.hooks[].command: string
+POST /api/v1/plugins/inspect response 200<code=0>.data.hooks[].event: string
+POST /api/v1/plugins/inspect response 200<code=0>.data.hooks[].matcher: string optional
+POST /api/v1/plugins/inspect response 200<code=0>.data.hooks[].timeout_seconds: integer maximum=9007199254740991 exclusiveMinimum=true optional
+POST /api/v1/plugins/inspect response 200<code=0>.data.hooks[]: object closed
 POST /api/v1/plugins/inspect response 200<code=0>.data.id: string
 POST /api/v1/plugins/inspect response 200<code=0>.data.license: string optional
 POST /api/v1/plugins/inspect response 200<code=0>.data.mcp_servers: array
 POST /api/v1/plugins/inspect response 200<code=0>.data.mcp_servers[]: shape 9ba0a751
+POST /api/v1/plugins/inspect response 200<code=0>.data.platforms: array
+POST /api/v1/plugins/inspect response 200<code=0>.data.platforms[]: enum "cloud"|"darwin"|"linux"|"win32"
 POST /api/v1/plugins/inspect response 200<code=0>.data.skill_instructions_bytes: integer minimum=0 maximum=9007199254740991
 POST /api/v1/plugins/inspect response 200<code=0>.data.skills: array
 POST /api/v1/plugins/inspect response 200<code=0>.data.skills[]: shape ffc258c8

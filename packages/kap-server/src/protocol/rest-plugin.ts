@@ -59,6 +59,14 @@ export const pluginSkillInfoSchema = z.object({
 });
 export type PluginSkillInfoWire = z.infer<typeof pluginSkillInfoSchema>;
 
+export const pluginHookInfoSchema = z.object({
+  event: z.string(),
+  matcher: z.string().optional(),
+  command: z.string(),
+  timeout_seconds: z.number().int().positive().optional(),
+});
+export type PluginHookInfoWire = z.infer<typeof pluginHookInfoSchema>;
+
 export const pluginCapabilitiesSchema = z.object({
   skills: z.array(pluginSkillInfoSchema),
   mcp_servers: z.array(pluginMcpServerInfoSchema),
@@ -211,6 +219,8 @@ export const pluginSourceInspectionSchema = z.object({
   agent_count: z.number().int().nonnegative(),
   command_count: z.number().int().nonnegative(),
   hook_count: z.number().int().nonnegative(),
+  hooks: z.array(pluginHookInfoSchema),
+  platforms: z.array(z.enum(['darwin', 'win32', 'linux', 'cloud'])),
   system_prompt_bytes: z.number().int().nonnegative(),
   skill_instructions_bytes: z.number().int().nonnegative(),
   skills: z.array(pluginSkillInfoSchema),

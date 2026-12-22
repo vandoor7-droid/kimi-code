@@ -3211,6 +3211,18 @@
         ],
         "type": "object"
       },
+      "GetPluginsMarketplaceResponseEntryPlatforms": {
+        "items": {
+          "enum": [
+            "darwin",
+            "win32",
+            "linux",
+            "cloud"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      },
       "GetPluginsResponseOkDiagnostics": {
         "items": {
           "additionalProperties": false,
@@ -13642,6 +13654,33 @@
                               "minimum": 0,
                               "type": "integer"
                             },
+                            "hooks": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "command": {
+                                    "type": "string"
+                                  },
+                                  "event": {
+                                    "type": "string"
+                                  },
+                                  "matcher": {
+                                    "type": "string"
+                                  },
+                                  "timeout_seconds": {
+                                    "exclusiveMinimum": true,
+                                    "maximum": 9007199254740991,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "event",
+                                  "command"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
                             "id": {
                               "type": "string"
                             },
@@ -13650,6 +13689,9 @@
                             },
                             "mcp_servers": {
                               "$ref": "#/components/schemas/GetPluginsResponseOkMcpServers"
+                            },
+                            "platforms": {
+                              "$ref": "#/components/schemas/GetPluginsMarketplaceResponseEntryPlatforms"
                             },
                             "skill_instructions_bytes": {
                               "maximum": 9007199254740991,
@@ -13693,6 +13735,8 @@
                             "agent_count",
                             "command_count",
                             "hook_count",
+                            "hooks",
+                            "platforms",
                             "system_prompt_bytes",
                             "skill_instructions_bytes",
                             "skills",
@@ -14060,16 +14104,7 @@
                                 "type": "string"
                               },
                               "platforms": {
-                                "items": {
-                                  "enum": [
-                                    "darwin",
-                                    "win32",
-                                    "linux",
-                                    "cloud"
-                                  ],
-                                  "type": "string"
-                                },
-                                "type": "array"
+                                "$ref": "#/components/schemas/GetPluginsMarketplaceResponseEntryPlatforms"
                               },
                               "sha256sum": {
                                 "type": "string"

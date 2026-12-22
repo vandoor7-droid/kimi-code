@@ -225,8 +225,9 @@ function makePlugins(rows: PluginViewModel[]): ReturnType<typeof usePlugins> {
     startTrackedInstall: vi.fn(async () => 'completed' as const),
     cancelTrackedInstall: vi.fn(async () => true),
     inspectSource: vi.fn(async () => ({
-      id: 'local-demo', displayName: 'Local demo', version: '1.2.3', description: 'Inspected fixture', authorName: 'Fixture Author', source: 'local-path' as const, sourceLabel: 'Local directory', digest: 'a'.repeat(64), alreadyInstalled: false, agentCount: 1, commandCount: 2, hookCount: 3, systemPromptBytes: 16, skillInstructionsBytes: 10,
-      skills: [{ name: 'review' }], mcpServers: [{ name: 'finance', runtimeName: 'plugin-local-demo:finance', enabled: false, transport: 'stdio' as const, command: 'finance-mcp', args: [] }], diagnostics: [{ severity: 'warn' as const, message: 'Optional metadata missing' }],
+      id: 'local-demo', displayName: 'Local demo', version: '1.2.3', description: 'Inspected fixture', authorName: 'Fixture Author', source: 'local-path' as const, sourceLabel: 'Local directory', digest: 'a'.repeat(64), alreadyInstalled: false, agentCount: 1, commandCount: 2, hookCount: 3, platforms: [], systemPromptBytes: 16, skillInstructionsBytes: 10,
+      hooks: [{ event: 'PostToolUse', matcher: 'Bash', command: 'node hook.js --token [REDACTED]', timeoutSeconds: 30 }, { event: 'SessionStart', command: 'node start.js' }, { event: 'PreToolUse', command: 'node guard.js' }],
+      skills: [{ name: 'review' }], mcpServers: [{ name: 'finance', runtimeName: 'plugin-local-demo:finance', enabled: false, transport: 'stdio' as const, command: 'finance-mcp', args: ['--token', '[REDACTED]', '--mode', 'read-only'] }], diagnostics: [{ severity: 'warn' as const, message: 'Optional metadata missing' }],
     })),
     probeSupport: vi.fn(async () => {}),
     clearRowErrors: vi.fn(() => {
@@ -2941,6 +2942,14 @@ describe('PluginsPanel Solo local-only manager', () => {
     expect(text).toContain('System prompt: 16 B');
     expect(text).toContain('Skill instructions: 10 B');
     expect(text).toContain('Optional metadata missing');
+    expect(text).toContain('All platforms (none declared)');
+    expect(text).toContain('finance-mcp --token [REDACTED] --mode read-only');
+    expect(text).toContain('PostToolUse');
+    expect(text).toContain('Bash');
+    expect(text).toContain('node hook.js --token [REDACTED]');
+    expect(text).toContain('30s timeout');
+    expect(text).toContain('Common credential shapes');
+    expect(text).not.toContain('secret-value');
     expect(text).toContain('does not execute plugin code');
     expect(input.disabled).toBe(true);
     const confirm = dialogButtons().find((b) => b.textContent?.trim() === 'Install inspected plugin');

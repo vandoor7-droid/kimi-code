@@ -827,6 +827,8 @@ export function toAppPluginSourceInspection(wire: WirePluginSourceInspection): A
     agentCount: wire.agent_count,
     commandCount: wire.command_count,
     hookCount: wire.hook_count,
+    hooks: (wire.hooks ?? []).map((hook) => ({ event: hook.event, matcher: hook.matcher, command: hook.command, timeoutSeconds: hook.timeout_seconds })),
+    platforms: [...(wire.platforms ?? [])],
     systemPromptBytes: wire.system_prompt_bytes,
     skillInstructionsBytes: wire.skill_instructions_bytes,
     skills: wire.skills.map(toAppPluginSkillInfo),

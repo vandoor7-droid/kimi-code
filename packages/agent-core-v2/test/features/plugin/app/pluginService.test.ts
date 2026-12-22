@@ -1335,12 +1335,19 @@ describe('PluginService (plugin boundary)', () => {
     const host = makeHost(home);
     try {
       const svc = host.app.accessor.get(IPluginService);
-      const root = await makePluginDir('inspect-demo', { version: '2.4.1', description: 'Inspection fixture', author: { name: 'Fixture Author' }, license: 'MIT', systemPrompt: 'Review carefully', skillInstructions: 'Be precise', mcpServers: { finance: { command: 'finance-mcp' } } });
+      const root = await makePluginDir('inspect-demo', { version: '2.4.1', description: 'Inspection fixture', author: { name: 'Fixture Author' }, license: 'MIT', systemPrompt: 'Review carefully', skillInstructions: 'Be precise', hooks: [{ event: 'PostToolUse', matcher: 'Bash', command: 'node hook.js --token super-secret', timeout: 30 }, { event: 'SessionStart', command: 'node start.js --password=hunter2' }], mcpServers: { finance: { command: 'finance-mcp', args: ['--token', 'mcp-secret', '--mode', 'read-only'] }, remote: { transport: 'http', url: 'https://user:pass@example.test/mcp?token=query-secret&mode=read' } } });
       createdDirs.push(root);
       const result = await svc.inspectPluginSource({ source: root, locale: 'en-US' });
-      expect(result).toMatchObject({ id: 'inspect-demo', version: '2.4.1', description: 'Inspection fixture', authorName: 'Fixture Author', license: 'MIT', source: 'local-path', sourceLabel: 'Local directory', alreadyInstalled: false, agentCount: 0, commandCount: 0, hookCount: 0, systemPromptBytes: 16, skillInstructionsBytes: 10 });
+      expect(result).toMatchObject({ id: 'inspect-demo', version: '2.4.1', description: 'Inspection fixture', authorName: 'Fixture Author', license: 'MIT', source: 'local-path', sourceLabel: 'Local directory', alreadyInstalled: false, agentCount: 0, commandCount: 0, hookCount: 2, platforms: [], systemPromptBytes: 16, skillInstructionsBytes: 10 });
       expect(result.digest).toMatch(/^[0-9a-f]{12}$/);
-      expect(result.mcpServers.map((server) => server.name)).toEqual(['finance']);
+      expect(result.hooks).toEqual([
+        { event: 'PostToolUse', matcher: 'Bash', command: 'node hook.js --token [REDACTED]', timeoutSeconds: 30 },
+        { event: 'SessionStart', command: 'node start.js --password=[REDACTED]' },
+      ]);
+      expect(result.mcpServers.map((server) => server.name)).toEqual(['finance', 'remote']);
+      expect(result.mcpServers.find((server) => server.name === 'finance')).toMatchObject({ transport: 'stdio', command: 'finance-mcp', args: ['--token', '[REDACTED]', '--mode', 'read-only'] });
+      expect(result.mcpServers.find((server) => server.name === 'remote')).toMatchObject({ transport: 'http', url: 'https://example.test/mcp?token=REDACTED&mode=read' });
+      expect(JSON.stringify(result)).not.toMatch(/super-secret|hunter2|mcp-secret|query-secret|user:pass/);
       expect(result.diagnostics).toEqual([]);
       expect(writeInstalled).not.toHaveBeenCalled();
       await expect(readFile(path.join(home, 'plugins', 'installed.json'), 'utf8')).resolves.toBe(JSON.stringify({ version: 1, plugins: [] }));
