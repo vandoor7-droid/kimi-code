@@ -5,7 +5,7 @@ export type ColorScheme = 'light' | 'dark' | 'system';
 
 export type FontScale = 'small' | 'medium' | 'large' | 'xlarge';
 
-const COLOR_SCHEME_VALUES: readonly string[] = ['light', 'dark', 'system'];
+const PINNED_COLOR_SCHEME: ColorScheme = 'dark';
 const FONT_SCALE_VALUES: readonly string[] = ['small', 'medium', 'large', 'xlarge'];
 const FONT_SCALE_DEFAULT: FontScale = 'medium';
 
@@ -34,25 +34,17 @@ function storageRemove(key: string): void {
 }
 
 function loadColorScheme(): ColorScheme {
-  const v = storageGet(KEY_COLOR_SCHEME);
-  if (v && COLOR_SCHEME_VALUES.includes(v)) return v as ColorScheme;
-  return 'system';
+  return PINNED_COLOR_SCHEME;
 }
 
 const SCHEME_BG = { light: '#ffffff', dark: '#121212' } as const;
 
-function applyColorScheme(c: ColorScheme): void {
+function applyColorScheme(): void {
   if (typeof document === 'undefined' || !document.documentElement) return;
-  document.documentElement.dataset['colorScheme'] = c;
+  document.documentElement.dataset['colorScheme'] = PINNED_COLOR_SCHEME;
 
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
-  if (metas.length === 0) return;
-  const pinned = c === 'dark' ? SCHEME_BG.dark : c === 'light' ? SCHEME_BG.light : null;
-  metas.forEach((meta) => {
-    const media = meta.getAttribute('media') ?? '';
-    const systemValue = media.includes('dark') ? SCHEME_BG.dark : SCHEME_BG.light;
-    meta.setAttribute('content', pinned ?? systemValue);
-  });
+  metas.forEach((meta) => meta.setAttribute('content', SCHEME_BG.dark));
 }
 
 function isFontScale(v: string): v is FontScale {
@@ -95,10 +87,9 @@ function startDomSync(): void {
   watch(fontScale, applyFontScale, { immediate: true });
 }
 
-function setColorScheme(c: ColorScheme): void {
-  if (!COLOR_SCHEME_VALUES.includes(c)) return;
-  colorScheme.value = c;
-  storageSet(KEY_COLOR_SCHEME, c);
+function setColorScheme(_requested: ColorScheme): void {
+  colorScheme.value = PINNED_COLOR_SCHEME;
+  storageRemove(KEY_COLOR_SCHEME);
 }
 
 function setFontScale(scale: FontScale): void {

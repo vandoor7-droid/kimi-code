@@ -225,10 +225,6 @@ async function onAutoReviewChange(on: boolean): Promise<void> {
   }
 }
 
-function onColorScheme(scheme: ColorScheme): void {
-  emit('setColorScheme', scheme);
-}
-
 function onFontScale(scale: FontScale): void {
   emit('setFontScale', scale);
 }
@@ -851,21 +847,6 @@ defineExpose({ confirmDiscard });
           <section class="sec">
             <h3 class="sec-title">{{ t('settings.appearance') }}</h3>
             <div class="settings-group">
-            <div class="row">
-              <span class="rlabel">
-                {{ t('theme.colorSchemeLabel') }}
-                <span class="hint">{{ t('settings.colorSchemeHint') }}</span>
-              </span>
-              <SegmentedControl
-                :model-value="colorScheme"
-                :options="[
-                  { value: 'light', label: t('theme.light'), icon: 'light-mode' },
-                  { value: 'dark', label: t('theme.dark'), icon: 'dark-mode' },
-                  { value: 'system', label: t('theme.system') },
-                ]"
-                @update:model-value="onColorScheme($event as ColorScheme)"
-              />
-            </div>
             <BrowserTabTitleSetting v-if="!desktopBridge" source-panel="settings" />
             <label v-if="isMacosDesktop" class="row">
               <span class="rlabel">

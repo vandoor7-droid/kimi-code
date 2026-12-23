@@ -122,7 +122,6 @@ const sheetTitle = computed(() => {
   if (view.value === 'conversation') return t('mobile.tabSessions');
   if (view.value === 'account') return t('mobile.groupAccount');
   if (view.value === 'usage') return t('settings.planUsage.title');
-  if (view.value === 'appearance') return t('theme.colorSchemeLabel');
   if (view.value === 'runningSend') return t('settings.runningSendMode');
   if (view.value === 'tabTitle') return t('settings.browserTabTitle');
   if (view.value === 'providers') return t('settings.tabs.providers');
@@ -146,12 +145,6 @@ function onSheetBack(): void {
   }
   view.value = 'main';
 }
-
-const themeLabel = computed(() => {
-  if (props.colorScheme === 'light') return t('theme.light');
-  if (props.colorScheme === 'dark') return t('theme.dark');
-  return t('theme.system');
-});
 
 const runningSendLabel = computed(() => {
   return runningSendMode.value === 'queue' ? t('settings.runningSendQueue') : t('settings.runningSendSteer');
@@ -251,10 +244,6 @@ async function onMobileSelectWorkspace(item: ManagedWorkspace): Promise<void> {
   showWorkspaceSwitchFailureToast(res, t);
 }
 
-function onColorScheme(v: string): void {
-  emit('setColorScheme', v as ColorScheme);
-}
-
 function onLogin(): void {
   emit('login');
   emit('update:modelValue', false);
@@ -285,14 +274,6 @@ function onLogout(): void {
             @click="emit('update:modelValue', false)"
           >
             <Icon name="close" size="md" />
-          </button>
-        </div>
-
-        <div class="pref-card pref-prefs">
-          <button type="button" class="pref-row pref-line-btn" @click="view = 'appearance'">
-            <span class="pref-row-main row-inline">{{ t('theme.colorSchemeLabel') }}</span>
-            <span class="pref-line-val">{{ themeLabel }}</span>
-            <Icon class="pref-chev" name="chevron-right" size="sm" aria-hidden="true" />
           </button>
         </div>
 
@@ -404,38 +385,6 @@ function onLogout(): void {
 
       <div v-if="view === 'usage'" class="pref-usage-sub">
         <PlanUsageCard :on-fetch-usage="client.getUsage" :active="modelValue && view === 'usage'" />
-      </div>
-
-      <div v-if="view === 'appearance'" class="pref-sub pref-scheme-sub">
-        <div class="pref-scheme-grid" role="radiogroup" :aria-label="t('theme.colorSchemeLabel')">
-          <button
-            v-for="opt in [
-              { value: 'light', label: t('theme.light') },
-              { value: 'dark', label: t('theme.dark') },
-              { value: 'system', label: t('theme.system') },
-            ]"
-            :key="opt.value"
-            type="button"
-            class="pref-scheme-card"
-            :class="{ on: (colorScheme ?? 'system') === opt.value }"
-            role="radio"
-            :aria-checked="(colorScheme ?? 'system') === opt.value"
-            @click="onColorScheme(opt.value)"
-          >
-            <span class="pref-scheme-thumb" aria-hidden="true">
-              <span v-if="opt.value !== 'dark'" class="pst-half pst-light">
-                <span class="pst-side" />
-                <span class="pst-lines"><span /><span /><span /></span>
-              </span>
-              <span v-if="opt.value !== 'light'" class="pst-half pst-dark">
-                <span class="pst-side" />
-                <span class="pst-lines"><span /><span /><span /></span>
-              </span>
-            </span>
-            <span class="pref-scheme-label">{{ opt.label }}</span>
-          </button>
-        </div>
-        <p class="pref-scheme-hint">{{ t('settings.colorSchemeHint') }}</p>
       </div>
 
       <div v-if="view === 'conversation'" class="pref-sub pref-conversation-sub">

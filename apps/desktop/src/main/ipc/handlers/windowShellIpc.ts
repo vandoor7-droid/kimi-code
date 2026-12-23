@@ -14,23 +14,17 @@ import { isDockIconChoice, setDockIconChoice } from '../../shell/dock-icon';
 import { setScreenshotLocale } from '../../screenshot/controller';
 import { recordRendererMilestone } from '../../diagnostics/startup-milestones';
 import { trackDesktopEvent } from '../../diagnostics/track';
-import { IPC, type ColorScheme, type WindowsMenuId } from '../ipc-channels';
+import { IPC, type WindowsMenuId } from '../ipc-channels';
 import { isMainRendererSender } from '../sender';
-
-function isColorScheme(value: unknown): value is ColorScheme {
-  return value === 'light' || value === 'dark' || value === 'system';
-}
 
 function isWindowsMenuId(value: unknown): value is WindowsMenuId {
   return value === 'file' || value === 'edit' || value === 'view' || value === 'help';
 }
 
 export function registerWindowShellIpc(): void {
-  ipcMain.on(IPC.theme, (_event, scheme: unknown) => {
-    if (isColorScheme(scheme)) {
-      nativeTheme.themeSource = scheme;
-      setColorScheme(scheme);
-    }
+  ipcMain.on(IPC.theme, (_event, _scheme: unknown) => {
+    nativeTheme.themeSource = 'dark';
+    setColorScheme('dark');
   });
   ipcMain.on(IPC.dockIconChoice, (_event, choice: unknown) => {
     if (isDockIconChoice(choice)) setDockIconChoice(choice);

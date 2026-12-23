@@ -5,7 +5,7 @@ import FeedbackIcon from '~icons/kimi/feedback';
 import UserMenuWorkspaceItem from './UserMenuWorkspaceItem.vue';
 import type { ManagedQuotaResult, ManagedWorkspace } from '../api/types';
 import { showWorkspaceSwitchFailureToast } from '../lib/workspaceSwitchToast';
-import { toast, useKimiWebClient, type ColorScheme } from '@moonshot-ai/app-client/client';
+import { toast, useKimiWebClient } from '@moonshot-ai/app-client/client';
 import { useConfirmDialog } from '@moonshot-ai/app-client/composables';
 import { resolvedBindingKeys } from '../composables/useShortcuts';
 import {
@@ -162,22 +162,6 @@ async function onSelectWorkspace(ws: ManagedWorkspace): Promise<void> {
 function clearWorkspaceSearch(): void {
   workspaceQuery.value = '';
   void nextTick(() => workspaceSearchRef.value?.focus());
-}
-
-const colorScheme = client.colorScheme;
-const themeLabel = computed(() => t(`theme.${colorScheme.value}`));
-const themeIcon = computed(() =>
-  colorScheme.value === 'light' ? 'light-mode' : colorScheme.value === 'dark' ? 'dark-mode' : 'follow-system',
-);
-const themeOptions: readonly { value: ColorScheme; labelKey: string; icon: string }[] = [
-  { value: 'light', labelKey: 'theme.light', icon: 'light-mode' },
-  { value: 'dark', labelKey: 'theme.dark', icon: 'dark-mode' },
-  { value: 'system', labelKey: 'theme.system', icon: 'follow-system' },
-];
-
-function chooseColorScheme(scheme: ColorScheme): void {
-  client.setColorScheme(scheme);
-  track('settings_changed', { key: 'theme', value: scheme, source_panel: 'user_menu' });
 }
 
 const settingsShortcutKeys = computed(() => resolvedBindingKeys('openSettings'));
@@ -584,22 +568,6 @@ async function onLogout(): Promise<void> {
           <span class="user-menu-item-label">{{ t('settings.title') }}</span>
           <Kbd v-if="settingsShortcutKeys.length > 0" :keys="settingsShortcutKeys" />
         </MenuItem>
-        <MenuItem
-          :ref="setRowRef('theme')"
-          aria-haspopup="true"
-          :aria-expanded="openSubmenu === 'theme'"
-          @mouseenter="openSubmenuFor('theme')"
-          @mouseleave="scheduleSubmenuClose"
-          @focus="openSubmenuFor('theme')"
-          @blur="scheduleSubmenuClose"
-          @click="openSubmenuFor('theme')"
-          @keydown="onParentRowKeydown($event, 'theme')"
-        >
-          <Icon :name="themeIcon" size="sm" />
-          <span class="user-menu-item-label">{{ t('theme.colorSchemeLabel') }}</span>
-          <span class="user-menu-row-value">{{ themeLabel }}</span>
-          <Icon name="chevron-right" size="sm" />
-        </MenuItem>
         <template v-if="signedIn && !rcMode">
           <MenuItem separator />
           <MenuItem :disabled="isSwitchingWorkspace" @click="void onLogout()" @mouseenter="scheduleSubmenuClose">
@@ -691,13 +659,6 @@ async function onLogout(): Promise<void> {
               <span v-if="resetHint(row.entry.resetAt)" class="user-menu-usage-hint">{{ resetHint(row.entry.resetAt) }}</span>
             </div>
           </div>
-        </template>
-        <template v-else-if="openSubmenu === 'theme'">
-          <MenuItem v-for="opt in themeOptions" :key="opt.value" @click="chooseColorScheme(opt.value)">
-            <Icon :name="opt.icon" size="sm" />
-            <span class="user-menu-item-label">{{ t(opt.labelKey) }}</span>
-            <Icon v-if="colorScheme === opt.value" name="check" size="sm" />
-          </MenuItem>
         </template>
       </Menu>
     </Transition>

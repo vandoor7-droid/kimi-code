@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useAppearance, type ColorScheme } from '@moonshot-ai/app-core/composables';
+
 import { Button, Link } from '@moonshot-ai/app-ui';
 import { type OAuthLoginFlowCallbacks, type OAuthRegion } from '@moonshot-ai/app-client/composables';
 import { track } from '../../lib/track';
@@ -97,13 +97,6 @@ function onAddProvider(): void {
   emit('addProvider');
 }
 
-const { colorScheme, setColorScheme } = useAppearance();
-const themeOptions: ReadonlyArray<{ value: ColorScheme; labelKey: string }> = [
-  { value: 'system', labelKey: 'theme.system' },
-  { value: 'light', labelKey: 'theme.light' },
-  { value: 'dark', labelKey: 'theme.dark' },
-];
-
 function onLoginSuccess(): void {
   reportStepExit();
   reportOutcome('completed');
@@ -119,34 +112,6 @@ function onLoginSuccess(): void {
         <h1 class="wiz-title">{{ t('onboarding.welcome.title') }}</h1>
         <p class="wiz-sub">{{ t('onboarding.welcome.subtitle') }}</p>
 
-        <div class="pref-group">
-          <div class="pref-label">{{ t('onboarding.welcome.themeLabel') }}</div>
-          <div class="theme-cards">
-            <button
-              v-for="opt in themeOptions"
-              :key="opt.value"
-              class="opt-card theme-card"
-              :class="{ selected: colorScheme === opt.value }"
-              type="button"
-              @click="setColorScheme(opt.value)"
-            >
-              <span class="tp" :class="`tp-${opt.value}`" aria-hidden="true">
-                <template v-if="opt.value === 'system'">
-                  <span class="tp-half tp-half-light">
-                    <span class="tp-side" /><span class="tp-lines"><span /><span /><span /></span>
-                  </span>
-                  <span class="tp-half tp-half-dark">
-                    <span class="tp-side" /><span class="tp-lines"><span /><span /><span /></span>
-                  </span>
-                </template>
-                <template v-else>
-                  <span class="tp-side" /><span class="tp-lines"><span /><span /><span /></span>
-                </template>
-              </span>
-              <span class="opt-label">{{ t(opt.labelKey) }}</span>
-            </button>
-          </div>
-        </div>
       </section>
 
       <!-- Step 2 — model service (Kimi login) -->

@@ -399,12 +399,12 @@ export function devToolsMode(): 'right' | 'detach' {
 
 export function vibrancyWindowOptions(
   platform: NodeJS.Platform,
-  dark: boolean,
+  _dark: boolean,
 ): { vibrancy?: 'menu'; visualEffectState?: 'active'; backgroundColor: string } {
   if (platform === 'darwin') {
     return { vibrancy: 'menu', visualEffectState: 'active', backgroundColor: '#00000000' };
   }
-  return { backgroundColor: dark ? SCREEN_BACKGROUND.dark : SCREEN_BACKGROUND.light };
+  return { backgroundColor: SCREEN_BACKGROUND.dark };
 }
 
 export function windowsWindowOptions(
