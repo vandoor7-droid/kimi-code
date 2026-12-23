@@ -134,6 +134,11 @@ export default {
     towerHint: 'Coordinate multiple agents on a shared objective with /tower. Takes effect after restarting Kimi Code.',
     autoReview: 'Tool approval review',
     autoReviewHint: 'In Ask When Needed and Never Ask modes, use a locally configured model to review agent tool calls. Defaults to the main model.',
+  autoReviewModel: 'Review model',
+  autoReviewModelHint: 'Model and reasoning effort used to review tool calls',
+  autoReviewFollowMain: 'Follow the main model',
+  autoReviewEffort: 'Reasoning effort',
+  autoReviewDefaultEffort: 'Default',
   },
   plugins: {
     localOnlyHint: 'Plugins and MCP servers apply to projects on this machine only. Projects on SSH hosts use what is set up on each host',

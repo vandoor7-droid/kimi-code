@@ -25,7 +25,7 @@ import { track } from '../../lib/track';
 import DockIconPicker from './DockIconPicker.vue';
 import BrowserSettingsTab from '../browser/BrowserSettingsTab.vue';
 import WebSearchSettingsTab from './WebSearchSettingsTab.vue';
-import { copyTextToClipboard, hasDesktopBridge, isLinuxDesktop, isMacosDesktop, isRcLocation, prefersNativeTitleBar, providerDisplayName } from '@moonshot-ai/app-core/lib';
+import { copyTextToClipboard, effortLabel, hasDesktopBridge, isLinuxDesktop, isMacosDesktop, isRcLocation, prefersNativeTitleBar, providerDisplayName } from '@moonshot-ai/app-core/lib';
 import { useContextInspector, useSessionMentions, useSidebarTabs } from '@moonshot-ai/app-core/composables';
 import { configStore, hostsStore, workspacesStore, modelsStore } from '@moonshot-ai/app-client/stores';
 import { runningSendModeOptions, useActivityRunFolding, useInlineSlashTrigger, usePasteImageAutoMention, useRunningSendMode, useTurnFolding, type RunningSendMode, type SettingsHighlightKey } from '@moonshot-ai/app-client';
@@ -225,6 +225,24 @@ async function onAutoReviewChange(on: boolean): Promise<void> {
   }
 }
 
+const autoReviewModel = computed(() => props.config?.autoReview?.model ?? '');
+const autoReviewEffort = computed(() => props.config?.autoReview?.effort ?? '');
+const autoReviewModelOptions = computed(() => [
+  { value: '', label: t('settings.lab.autoReviewFollowMain') },
+  ...modelOptions.value.map((model) => ({ value: model.id, label: model.label })),
+]);
+const autoReviewEffortOptions = computed(() => [
+  { value: '', label: t('settings.lab.autoReviewDefaultEffort') },
+  ...['low', 'medium', 'high'].map((value) => ({ value, label: effortLabel(value) })),
+]);
+
+async function onAutoReviewModelChange(value: string): Promise<void> {
+  await configStore().updateConfig({ autoReview: { model: value === '' ? null : value } });
+}
+
+async function onAutoReviewEffortChange(value: string): Promise<void> {
+  await configStore().updateConfig({ autoReview: { effort: value === '' ? null : value } });
+}
 function onFontScale(scale: FontScale): void {
   emit('setFontScale', scale);
 }
@@ -1456,6 +1474,30 @@ defineExpose({ confirmDiscard });
                 @update:model-value="onAutoReviewChange"
               />
             </label>
+            <div class="row">
+              <span class="rlabel">
+                {{ t('settings.lab.autoReviewModel') }}
+                <span class="hint">{{ t('settings.lab.autoReviewModelHint') }}</span>
+              </span>
+              <div class="select-wrap">
+                <Select
+                  :model-value="autoReviewModel"
+                  :options="autoReviewModelOptions"
+                  size="sm"
+                  :disabled="!autoReviewToggleEnabled"
+                  :aria-label="t('settings.lab.autoReviewModel')"
+                  @update:model-value="onAutoReviewModelChange"
+                />
+                <Select
+                  :model-value="autoReviewEffort"
+                  :options="autoReviewEffortOptions"
+                  size="sm"
+                  :disabled="!autoReviewToggleEnabled"
+                  :aria-label="t('settings.lab.autoReviewEffort')"
+                  @update:model-value="onAutoReviewEffortChange"
+                />
+              </div>
+            </div>
             </div>
           </section>
         </section>

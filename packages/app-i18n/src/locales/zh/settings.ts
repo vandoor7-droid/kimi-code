@@ -134,6 +134,11 @@ export default {
     towerHint: '通过 /tower 协调多个 agent 共同推进同一目标，重启 Kimi Code 后生效',
     autoReview: '工具审批复核',
     autoReviewHint: '在「必要时询问」和「完全自动」模式下，使用本地配置的模型审核 agent 的工具调用；默认跟随主模型。',
+  autoReviewModel: '复核模型',
+  autoReviewModelHint: '审核工具调用所用的模型与思考强度',
+  autoReviewFollowMain: '跟随主模型',
+  autoReviewEffort: '思考强度',
+  autoReviewDefaultEffort: '默认',
   },
   plugins: {
     localOnlyHint: '插件和 MCP 服务器仅对本机项目生效，SSH 主机上的项目使用各主机自己的配置',
