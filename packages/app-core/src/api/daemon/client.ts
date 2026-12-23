@@ -2110,6 +2110,7 @@ export class DaemonKimiWebApi implements KimiWebApi {
       mergeAllAvailableSkills: 'merge_all_available_skills',
       extraSkillDirs: 'extra_skill_dirs',
       loopControl: 'loop_control',
+      autoReview: 'auto_review',
       background: 'background',
       experimental: 'experimental',
       telemetry: 'telemetry',

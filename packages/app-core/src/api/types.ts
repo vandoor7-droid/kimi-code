@@ -1251,8 +1251,15 @@ export interface AppConfig {
   warnings?: readonly { domain?: string; message: string }[];
 }
 
-export type AppConfigPatch = Omit<Partial<AppConfig>, 'secondaryModel'> & {
+export type AppAutoReviewPatch = {
+  model?: string | null;
+  effort?: string | null;
+  timeoutMs?: number | null;
+};
+
+export type AppConfigPatch = Omit<Partial<AppConfig>, 'secondaryModel' | 'autoReview'> & {
   secondaryModel?: SecondaryModelConfigPatch | null;
+  autoReview?: AppAutoReviewPatch | null;
 };
 
 export interface EditableTextFile {
