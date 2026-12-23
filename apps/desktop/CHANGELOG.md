@@ -1,5 +1,17 @@
 # kimi-code-app
 
+## 1.7.6
+
+### Patch Changes
+
+- Keep the dark theme only: the appearance setting, the user-menu theme submenu, the mobile appearance page and the onboarding theme card are removed; windows are pinned to the dark palette and the renderer pin is unit-tested (`packages/app-core/test/useAppearanceDarkPin.test.ts`).
+
+- Make the empty secondary-model state actionable: when no model is configured the settings row renders a button that jumps to the Providers tab instead of a grey non-interactive label.
+
+- Expose the auto-review model and reasoning effort in Settings > Lab: the review model row offers "follow the main model" plus a model picker, and choosing it clears `[auto_review].model` through a dedicated config merge that treats `null` as key deletion (`packages/agent-core-v2/test/features/autoReview/configSection.test.ts`).
+
+- Verification evidence: packaged Linux run asserts `document.documentElement.dataset.colorScheme === dark`, absence of light/follow-system labels, the empty-model button switching to Providers, and the auto-review row rendering (`.dsh/acceptance/r64/r64b-ui.json`, screenshots `r64b-general.png`, `r64b-agent.png`, `r64b-lab.png`).
+
 ## 1.7.5
 
 ### Patch Changes
