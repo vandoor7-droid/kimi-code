@@ -5,6 +5,7 @@ import { startCrashReporter } from '../diagnostics/crash-reporter';
 import { initMainLogging, log, logLaunchBanner } from '../diagnostics/log';
 import { e2eWindowMode } from './e2e-mode';
 import { legacyUserDataDir } from './legacy-profile';
+import { LEGACY_KIMI_HOME_DIR_NAME, migrateLegacyKimiHome, resolveDesktopKimiHome } from './kimi-home';
 import { registerAppSchemes } from './protocol';
 import { startShellEnvProbe } from '../system/shell-env';
 import { isCanaryVersion, isPreviewVersion } from '../release/release-channel';
@@ -51,7 +52,20 @@ if (app.isPackaged && !hasExplicitUserDataDir && typeof app.setPath === 'functio
 }
 
 if (process.env['KIMI_CODE_HOME'] === undefined || process.env['KIMI_CODE_HOME'].trim() === '') {
-  process.env['KIMI_CODE_HOME'] = path.join(app.getPath('userData'), 'kimi-home');
+  const userDataDir = app.getPath('userData');
+  const variant = isCanaryVersion(app.getVersion())
+    ? 'canary'
+    : isPreviewVersion(app.getVersion())
+      ? 'preview'
+      : 'stable';
+  const resolvedHome = resolveDesktopKimiHome({ variant, userDataDir });
+  if (variant === 'stable') {
+    migrateLegacyKimiHome({
+      sourceDir: path.join(userDataDir, LEGACY_KIMI_HOME_DIR_NAME),
+      targetDir: resolvedHome,
+    });
+  }
+  process.env['KIMI_CODE_HOME'] = resolvedHome;
 }
 
 if (e2eWindowMode() === 'quiet' && process.platform === 'darwin') app.setActivationPolicy('prohibited');

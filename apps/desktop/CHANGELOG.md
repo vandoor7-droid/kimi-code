@@ -1,5 +1,11 @@
 # kimi-code-app
 
+## 1.7.5
+
+### Patch Changes
+
+- Read and write the official `~/.kimi-code/config.toml` home in stable builds so provider/model config written by external switchers (cc-switch, Magpie, the `kimi` CLI) applies without manual copying; Canary and Preview keep their own isolated `kimi-home`. A one-time migration copies the previous `<userData>/kimi-home` contents (excluding logs) when the official home is still empty.
+
 ## 1.7.1
 
 ### Patch Changes
