@@ -38,6 +38,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   update: [patch: SecondaryModelConfigPatch | null];
+  requestAddModel: [];
 }>();
 
 const { t } = useI18n();
@@ -583,7 +584,12 @@ onBeforeUnmount(() => {
             @toggle-provider="onToggleProvider"
           />
         </div>
-        <span v-else class="rvalue">{{ summaryText }}</span>
+        <div v-else class="select-wrap">
+          <Button size="sm" variant="secondary" @click="emit('requestAddModel')">
+            <Icon name="plus" size="sm" />
+            <span>{{ t('settings.secondaryModelEmptyAction') }}</span>
+          </Button>
+        </div>
       </div>
 
       <div

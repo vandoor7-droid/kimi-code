@@ -413,6 +413,7 @@ export default {
   globalAgentsMdDiscardConfirm: '放弃修改',
   secondaryModelSection: '子智能体',
   secondaryModelCandidates: '候选模型',
+  secondaryModelEmptyAction: '暂无可用模型，去供应商页添加',
   secondaryModelFollowMain: '跟随当前会话',
   secondaryModelFollowRowHint: '沿用当前模型与实时思考强度',
   secondaryModelAllProviderModels: '全部模型',

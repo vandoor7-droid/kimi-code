@@ -413,6 +413,7 @@ export default {
   globalAgentsMdDiscardConfirm: 'Discard changes',
   secondaryModelSection: 'Subagents',
   secondaryModelCandidates: 'Available models',
+  secondaryModelEmptyAction: 'No models yet - add one under Providers',
   secondaryModelFollowMain: 'Follow current session',
   secondaryModelFollowRowHint: 'Inherits the current model and live thinking effort',
   secondaryModelAllProviderModels: 'All models',

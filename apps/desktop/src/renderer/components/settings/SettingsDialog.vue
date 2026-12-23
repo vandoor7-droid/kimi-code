@@ -229,6 +229,10 @@ function onFontScale(scale: FontScale): void {
   emit('setFontScale', scale);
 }
 
+function openProvidersTab(): void {
+  activeTab.value = 'providers';
+}
+
 function onVibrancyChange(on: boolean): void {
   setVibrancy(on);
   track('settings_changed', { key: 'vibrancy', value: on ? 'on' : 'off', source_panel: 'settings' });
@@ -1061,6 +1065,7 @@ defineExpose({ confirmDiscard });
             :groups="modelGroups"
             :model-info-by-id="modelInfoById"
             @update="updateSecondaryModel"
+            @request-add-model="openProvidersTab"
           />
 
           <section class="sec">
