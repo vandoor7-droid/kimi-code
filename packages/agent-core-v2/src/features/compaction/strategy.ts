@@ -22,6 +22,34 @@ export const DEFAULT_COMPACTION_CONFIG: CompactionConfig = {
   maxOverflowCompactionAttempts: 3,
 };
 
+export const SHORT_CONTEXT_MAX_SIZE = 262_144;
+export const SHORT_CONTEXT_TRIGGER_RATIO = 0.88;
+export const SHORT_CONTEXT_MIN_RESERVED_SIZE = 16_000;
+export const SHORT_CONTEXT_RESERVED_RATIO = 0.1;
+
+export function effectiveWindowSize(model: ProfileModelContext): number {
+  return model.model.maxInputSize ?? model.model.maxContextSize ?? 0;
+}
+
+export function isShortContextWindow(windowSize: number): boolean {
+  return windowSize > 0 && windowSize <= SHORT_CONTEXT_MAX_SIZE;
+}
+
+export function defaultCompactionTriggerRatio(windowSize: number): number {
+  return isShortContextWindow(windowSize)
+    ? SHORT_CONTEXT_TRIGGER_RATIO
+    : DEFAULT_COMPACTION_CONFIG.triggerRatio;
+}
+
+export function defaultReservedContextSize(windowSize: number): number {
+  if (!isShortContextWindow(windowSize)) return DEFAULT_COMPACTION_CONFIG.reservedContextSize;
+  const scaled = Math.round(windowSize * SHORT_CONTEXT_RESERVED_RATIO);
+  return Math.min(
+    DEFAULT_COMPACTION_CONFIG.reservedContextSize,
+    Math.max(SHORT_CONTEXT_MIN_RESERVED_SIZE, scaled),
+  );
+}
+
 export interface CompactionStrategy {
   shouldCompact(usedSize: number): boolean;
   shouldBlock(usedSize: number): boolean;
@@ -73,14 +101,16 @@ export class RuntimeCompactionStrategy implements CompactionStrategy {
   }
 
   private config(model: ProfileModelContext = this.context()): CompactionConfig {
-    const triggerRatio = model.compactionTriggerRatio ?? DEFAULT_COMPACTION_CONFIG.triggerRatio;
+    const windowSize = effectiveWindowSize(model);
+    const triggerRatio =
+      model.compactionTriggerRatio ?? defaultCompactionTriggerRatio(windowSize);
     const blockRatio = Math.max(triggerRatio, DEFAULT_COMPACTION_CONFIG.blockRatio);
     return {
       ...DEFAULT_COMPACTION_CONFIG,
       triggerRatio,
       blockRatio,
       reservedContextSize:
-        model.reservedContextSize ?? DEFAULT_COMPACTION_CONFIG.reservedContextSize,
+        model.reservedContextSize ?? defaultReservedContextSize(windowSize),
     };
   }
 }

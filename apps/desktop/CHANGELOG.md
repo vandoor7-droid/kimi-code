@@ -6,6 +6,8 @@
 
 - Read and write the official `~/.kimi-code/config.toml` home in stable builds so provider/model config written by external switchers (cc-switch, Magpie, the `kimi` CLI) applies without manual copying; Canary and Preview keep their own isolated `kimi-home`. A one-time migration copies the previous `<userData>/kimi-home` contents (excluding logs) when the official home is still empty.
 
+- Tune compaction defaults for short-context (<=200K) windows: trigger at 88% instead of 85% and reserve `min(50K, max(16K, 10% of window))` instead of a flat 50K, so a 200K model compacts around 176K instead of 170K and keeps a usable post-compaction budget.
+
 ## 1.7.1
 
 ### Patch Changes
